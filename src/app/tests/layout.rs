@@ -551,6 +551,15 @@ fn nested_tab_commands_cycle_only_the_stack_and_restore_the_split() {
             )
         );
     }
+    for (from, direction, expected) in [
+        (&browser, Direction::Right, Some(terminal.clone())),
+        (&terminal, Direction::Left, Some(browser.clone())),
+        (&browser, Direction::Left, Some(editor.clone())),
+        (&terminal, Direction::Right, None),
+        (&browser, Direction::Down, None),
+    ] {
+        assert_eq!(rt.focus_target(Some(from), direction, &outputs()), expected);
+    }
     // Returning from the editor selects the last-used tab, even with recent_focus off.
     assert_eq!(
         rt.focus_target(Some(&editor), Direction::Right, &outputs()),
@@ -584,8 +593,8 @@ fn reorder_and_center_drop_swap_with_the_visible_tab() {
         let cancelled = AtomicBool::new(false);
         rt.toggle_tabbed(outputs(), &cancelled).unwrap();
         rt.cycle_tab(outputs(), &cancelled, false).unwrap();
-        rt.focus_relative(Direction::Left, outputs(), &cancelled)
-            .unwrap();
+        // Focus the neighboring editor while the terminal remains the visible tab.
+        assert!(rt.request_focus(&editor, [Some(terminal.clone())]));
         assert_eq!(rt.backend.focused.as_ref(), Some(&editor));
         let editor_frame = rt.backend.frames[&editor];
         let group_frame = rt.backend.frames[&terminal];

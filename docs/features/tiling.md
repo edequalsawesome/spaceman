@@ -34,6 +34,7 @@ Automatic tiling                                        // tile.auto
 
 Tabbed containers
 ├── ctl tab toggle -> group the focused window’s split (at least two bound windows, no nested splits) or restore its layout
+├── ctl focus left / right -> step through tabs, then navigate out at the ends
 └── ctl tab next / prev -> cycle within that container while surrounding tiles stay in place
 
 Focus                                                   // tile.focus
