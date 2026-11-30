@@ -1,4 +1,4 @@
-# Spaceman
+# Awesome Spaceman
 
 I forked Spaceman because I missed the way I could stack windows in AeroSpace and move left or
 right through the stack. Here I can group windows into tabs, join a window to the tile beside
@@ -6,7 +6,8 @@ it, and flatten the workspace when I want all my tiles back in one row or column
 Spaceman comes from [Anomaly’s upstream project](https://github.com/anomalyco/spaceman).
 
 To try it, follow [Install From Source](#install-from-source) from this checkout, then pick
-shortcuts for the [tab commands](docs/controls.md).
+shortcuts for the [tab commands](docs/controls.md). The planned Homebrew cask is
+`edequalsawesome/tap/awesome-spaceman`.
 
 Spaceman is an experimental macOS tiling window manager built around stable logical windows. A
 native window, including a selected Ghostty native tab, can change physical Accessibility identity
