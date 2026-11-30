@@ -151,3 +151,30 @@ fn cycling_from_a_dragged_pin_follows_the_display_it_is_on() {
     assert_eq!(rt.backend.focused, Some(win(10)));
     assert_eq!(visible(&rt, &displays), [1, 6, 9]);
 }
+
+#[test]
+fn flatten_from_a_pin_uses_the_workspace_on_its_display() {
+    let (mut rt, displays) = pinned_away_from_home(1);
+    assert!(rt.workspaces.engine_mut(ws(6)).toggle_tabbed(&win(60)));
+    execute(&mut rt, &displays, WorkerAction::Flatten);
+    assert!(rt.workspaces.engine(ws(6)).tab_windows(&win(60)).is_empty());
+    assert_eq!(rt.backend.focused, Some(win(70)));
+    assert!(!visible(&rt, &displays).contains(&7));
+}
+
+#[test]
+fn flatten_from_a_dragged_pin_leaves_its_visible_home_alone() {
+    let (mut rt, displays) = pinned_away_from_home(1);
+    let pin = win(80);
+    let frame = rt.backend.frames[&win(70)];
+    rt.backend.frames.insert(pin.clone(), frame);
+    rt.workspaces
+        .float(pin.clone(), ws(1), crate::workspace::FloatCause::Manual);
+    assert!(rt.workspaces.pin(pin));
+    report(&mut rt, 80);
+    assert!(rt.workspaces.engine_mut(ws(6)).toggle_tabbed(&win(60)));
+    let home = rt.workspaces.engine(ws(1)).layout().clone();
+    execute(&mut rt, &displays, WorkerAction::Flatten);
+    assert!(rt.workspaces.engine(ws(6)).tab_windows(&win(60)).is_empty());
+    assert_eq!(rt.workspaces.engine(ws(1)).layout(), &home);
+}

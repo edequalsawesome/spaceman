@@ -155,6 +155,7 @@ struct FakeBackend {
     journal: Vec<crate::journal::JournalEvent>,
     config_path: Option<PathBuf>,
     fail_persist_config: bool,
+    fail_persist_workspace: bool,
     persisted_monitors: Vec<(WorkspaceId, DisplaySelector)>,
     pointer: Option<(i32, i32)>,
     /// The window in front at the pointer when a test sets one (a float over
@@ -665,6 +666,9 @@ impl WorkspaceBackend for FakeBackend {
         &mut self,
         state: &crate::workspace::WorkspaceState,
     ) -> Result<(), String> {
+        if self.fail_persist_workspace {
+            return Err("simulated workspace save failure".into());
+        }
         self.workspace_state = Some(state.clone());
         Ok(())
     }

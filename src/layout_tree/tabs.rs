@@ -1,7 +1,22 @@
-use super::{LayoutTree, Node};
-use crate::SlotId;
+use super::{Child, LayoutTree, Node, insert_sibling};
+use crate::{Axis, SlotId};
 
 impl LayoutTree {
+    /// Move one leaf into the target's group, or wrap the target in a new group.
+    pub(crate) fn join_tab(&mut self, source: SlotId, target: SlotId) -> bool {
+        if source == target || self.tab_members(target).contains(&source) {
+            return false;
+        }
+        let Some((mut remaining, _)) = self.take_slot(source) else {
+            return false;
+        };
+        if !join_at(&mut remaining, target, source, self.root_axis()) {
+            return false;
+        }
+        self.root = remaining;
+        true
+    }
+
     /// Keep the split and its weights so toggling back restores its geometry.
     pub(crate) fn toggle_tabbed(&mut self, slot: SlotId) -> bool {
         toggle_parent(&mut self.root, slot)
@@ -31,6 +46,30 @@ impl LayoutTree {
             })
             .collect::<Option<_>>()
             .unwrap_or_default()
+    }
+}
+
+fn join_at(node: &mut Node, target: SlotId, source: SlotId, parent_axis: Axis) -> bool {
+    match node {
+        Node::Leaf(slot) if *slot == target => {
+            *node = Node::Split {
+                axis: parent_axis,
+                tabbed: true,
+                auto_axis: false,
+                children: [target, source]
+                    .map(|slot| Child {
+                        weight: 1,
+                        node: Node::Leaf(slot),
+                    })
+                    .into(),
+            };
+            true
+        }
+        Node::Leaf(_) => false,
+        Node::Split { tabbed: true, .. } => insert_sibling(node, target, source),
+        Node::Split { axis, children, .. } => children
+            .iter_mut()
+            .any(|child| join_at(&mut child.node, target, source, *axis)),
     }
 }
 

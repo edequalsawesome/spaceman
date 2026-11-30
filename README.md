@@ -1,11 +1,20 @@
-# Spaceman
+# Awesome Spaceman
+
+I forked Spaceman because I missed the way I could stack windows in AeroSpace and move left or
+right through the stack. Here I can group windows into tabs, join a window to the tile beside
+it, and flatten the workspace when I want all my tiles back in one row or column. The rest of
+Spaceman comes from [Anomaly’s upstream project](https://github.com/anomalyco/spaceman).
+
+To try it, follow [Install From Source](#install-from-source) from this checkout, then pick
+shortcuts for the [tab commands](docs/controls.md). The planned Homebrew cask is
+`edequalsawesome/tap/awesome-spaceman`.
 
 Spaceman is an experimental macOS tiling window manager built around stable logical windows. A
 native window, including a selected Ghostty native tab, can change physical Accessibility identity
 without creating a new tile. Spaceman keeps the logical slot and replaces its physical binding when
 the evidence is unambiguous.
 
-[Website](https://anoma.ly/spaceman) · [Download for Apple silicon](https://anoma.ly/spaceman/download/macos-arm64)
+[Upstream website](https://anoma.ly/spaceman) · [Upstream download for Apple silicon](https://anoma.ly/spaceman/download/macos-arm64)
 
 > [!WARNING]
 > Disable AeroSpace, yabai, Amethyst, and every other window manager before first opening Spaceman
@@ -47,7 +56,7 @@ SIP change. Read [Security and privacy](docs/security-and-privacy.md),
 
 ## Install Preview
 
-The current preview is a Developer ID-signed, notarized arm64 build for Apple silicon Macs. It remains
+The upstream preview from Anomaly is a Developer ID-signed, notarized arm64 build for Apple silicon Macs. It remains
 experimental; read [Known limitations](docs/limitations.md) before installing it.
 
 1. Disable every other window manager. For AeroSpace: `aerospace enable off`.
@@ -67,7 +76,7 @@ and its [SHA-256 checksum](https://anoma.ly/spaceman/download/macos-arm64.sha256
 run `shasum -a 256 -c Spaceman.zip.sha256`, then unzip it and move `Spaceman.app`
 to `/Applications`.
 
-Spaceman updates itself from Anomaly's release service: when an update is ready, choose
+The upstream preview updates itself from Anomaly's release service: when an update is ready, choose
 `Install & restart` in Settings or the menu's install item, or just quit and it installs for the next launch.
 Spaceman restores every window first.
 Builds after 0.3.0 are signed by Anomaly with the bundle ID `anomaly.spaceman`, so macOS asks for
@@ -174,7 +183,9 @@ Natural scrolling: with it off, swiping right goes to the next workspace.
 To stack sibling tiles, focus one and run `spaceman ctl tab toggle`. Use `spaceman ctl tab next`
 or `spaceman ctl tab prev` to bring another window forward in that tile. Toggle again to restore
 the split. A tab strip briefly shows the group and its active window when you focus or switch tabs. Assign keys
-in Settings › Shortcuts or in your config.
+in Settings › Shortcuts or in your config. To group the focused window with its right-hand neighbor, run
+`spaceman ctl tab join right`. To turn every tile on the workspace back into one even split, run
+`spaceman ctl flatten`.
 
 Every shortcut can be rebound in `config.toml`'s `[shortcuts]` table, for example to match a Linux
 tiling setup; see [Configuration › Shortcuts](docs/configuration.md#shortcuts).
@@ -251,15 +262,15 @@ Follow [Recovery](docs/recovery.md) for stuck or crashed processes and safe unin
 
 ## Status
 
-Public experimental preview. The arm64 artifact is signed, notarized, stapled, checksummed, and served
+Anomaly publishes an experimental preview. Its arm64 artifact is signed, notarized, stapled, checksummed, and served
 through Anomaly's release service, which the app's own updater checks. Broad release readiness is not proven: minimum-OS runtime validation,
 clean-machine install/upgrade/recovery/uninstall qualification, wider architecture support, and a
 concise product demo remain outstanding.
 
 ## Contributing
 
-We don't take pull requests. [Open an issue](https://github.com/anomalyco/spaceman/issues)
-describing the bug or idea, and our agents usually turn it around fast.
+Upstream takes contributions through issues. [Open an upstream issue](https://github.com/anomalyco/spaceman/issues)
+for bugs and ideas that apply there.
 
 ## License
 

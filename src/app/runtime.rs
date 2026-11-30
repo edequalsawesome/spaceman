@@ -20,6 +20,7 @@ pub(super) struct CycleStatus {
 pub(super) struct LayoutStatus {
     pub(super) failed: usize,
     pub(super) blocked: bool,
+    pub(super) applied: bool,
 }
 
 #[derive(Clone)]
@@ -310,6 +311,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::CycleFocusPrevious => self.cycle_focus_previous(outputs, cancelled),
             WorkerAction::Focus(direction) => self.focus_relative(direction, outputs, cancelled),
             WorkerAction::Reorder(direction) => self.reorder_focused(direction, outputs, cancelled),
+            WorkerAction::JoinTab(direction) => self.join_tab(direction, outputs, cancelled),
+            WorkerAction::Flatten => self.flatten_layout(outputs, cancelled),
             WorkerAction::ToggleTabbed => self.toggle_tabbed(outputs, cancelled),
             WorkerAction::NextTab => self.cycle_tab(outputs, cancelled, false),
             WorkerAction::PreviousTab => self.cycle_tab(outputs, cancelled, true),
@@ -677,7 +680,18 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     macos::ApplyOutcome::Gone | macos::ApplyOutcome::Unavailable
                 )
             });
-        (LayoutStatus { failed, blocked }, results)
+        let applied = !blocked
+            && results
+                .iter()
+                .all(|result| matches!(result.outcome, macos::ApplyOutcome::Applied));
+        (
+            LayoutStatus {
+                failed,
+                blocked,
+                applied,
+            },
+            results,
+        )
     }
 
     pub(super) fn forget_window(

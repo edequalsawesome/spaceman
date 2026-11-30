@@ -618,3 +618,91 @@ fn reorder_and_center_drop_swap_with_the_visible_tab() {
         assert_eq!(rt.backend.frames[&browser], group_frame);
     }
 }
+
+#[test]
+fn join_and_flatten_preserve_focus_and_stay_on_the_focused_workspace() {
+    let [editor, browser, other] = [window(10), window(20), window(30)];
+    let mut rt = runtime(FakeBackend {
+        focused: Some(editor.clone()),
+        ..FakeBackend::default()
+    });
+    let local = WorkspaceId::ONE;
+    let remote = WorkspaceId::SIX;
+    for (ws, w) in [(local, &editor), (local, &browser), (remote, &other)] {
+        rt.backend.frames.insert(w.clone(), frame(50));
+        bind(&mut rt, ws, w);
+    }
+    let cancelled = AtomicBool::new(false);
+    rt.join_tab(Direction::Right, outputs(), &cancelled)
+        .unwrap();
+    assert_eq!(rt.backend.focused.as_ref(), Some(&editor));
+    assert_eq!(rt.backend.frames[&editor], rt.backend.frames[&browser]);
+    let grouped = rt.workspaces.state();
+    assert_eq!(rt.backend.workspace_state.as_ref(), Some(&grouped));
+    let edge = rt
+        .join_tab(Direction::Right, outputs(), &cancelled)
+        .unwrap();
+    assert_eq!(
+        edge.tab_announcement.as_deref(),
+        Some("No neighboring tile right on this workspace")
+    );
+    assert_eq!(rt.workspaces.state(), grouped);
+
+    rt.toggle_fullscreen_layout(outputs(), &cancelled).unwrap();
+    assert!(rt.flatten_layout(outputs(), &cancelled).is_err());
+    assert!(rt.join_tab(Direction::Left, outputs(), &cancelled).is_err());
+    rt.toggle_fullscreen_layout(outputs(), &cancelled).unwrap();
+    rt.flatten_layout(outputs(), &cancelled).unwrap();
+    assert!(rt.workspaces.engine(local).tab_windows(&editor).is_empty());
+    assert_ne!(rt.backend.frames[&editor], rt.backend.frames[&browser]);
+    assert_eq!(rt.backend.focused.as_ref(), Some(&editor));
+    assert_eq!(
+        rt.backend.workspace_state.as_ref(),
+        Some(&rt.workspaces.state())
+    );
+    assert_eq!(rt.workspaces.workspace_of(&other), Some(remote));
+}
+
+#[test]
+fn failed_layout_edits_restore_the_tree_before_any_native_write() {
+    let [a, b, c] = [window(10), window(20), window(30)];
+    let mut rt = runtime(FakeBackend {
+        focused: Some(a.clone()),
+        ..Default::default()
+    });
+    let ws = WorkspaceId::ONE;
+    for window in [&a, &b, &c] {
+        bind(&mut rt, ws, window);
+    }
+    let cancelled = AtomicBool::new(false);
+    let original = rt.workspaces.state();
+    let calls = rt.backend.calls.len();
+    rt.backend.fail_persist_workspace = true;
+    assert!(
+        rt.join_tab(Direction::Right, outputs(), &cancelled)
+            .is_err()
+    );
+    assert_eq!(rt.workspaces.state(), original);
+    assert_eq!(rt.backend.calls.len(), calls);
+    rt.backend.fail_persist_workspace = false;
+    rt.join_tab(Direction::Right, outputs(), &cancelled)
+        .unwrap();
+    let group = rt.workspaces.engine(ws).tab_windows(&a);
+    assert!(group.contains(&b) && !group.contains(&c));
+    let grouped = rt.workspaces.state();
+    let calls = rt.backend.calls.len();
+    rt.backend.fail_persist_workspace = true;
+    assert!(rt.flatten_layout(outputs(), &cancelled).is_err());
+    assert_eq!(rt.workspaces.state(), grouped);
+    assert_eq!(rt.backend.calls.len(), calls);
+    rt.backend.fail_persist_workspace = false;
+    let status = rt
+        .flatten_layout(outputs(), &AtomicBool::new(true))
+        .unwrap();
+    assert!(status.tab_announcement.is_none());
+    rt.backend.managed_outcome = Some(macos::ApplyOutcome::Deferred);
+    let status = rt
+        .join_tab(Direction::Right, outputs(), &cancelled)
+        .unwrap();
+    assert!(status.tab_announcement.is_none());
+}

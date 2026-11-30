@@ -110,3 +110,18 @@ fn verify_stack_preview_preserves_resize() {
     assert_eq!(release, resized);
     assert_eq!(preview, resized);
 }
+
+#[test]
+fn flatten_resets_resized_fit_and_respects_window_minimums() {
+    let mut rt = pair(600);
+    let original = rt.backend.frames.clone();
+    action(
+        &mut rt,
+        WorkerAction::Resize(ResizeDirection::Grow),
+        one_output(),
+    );
+    assert_ne!(rt.backend.frames, original);
+    action(&mut rt, WorkerAction::Flatten, one_output());
+    assert_eq!(rt.backend.frames, original);
+    assert!(!rt.workspaces.engine_mut(WorkspaceId::ONE).flatten_layout());
+}
