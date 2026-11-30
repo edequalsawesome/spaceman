@@ -16,6 +16,7 @@ mod probe;
 mod restart;
 mod setup;
 mod status_text;
+mod tab_strip;
 mod window_overlay;
 
 #[cfg(test)]
@@ -318,6 +319,7 @@ impl MainThreadAgent {
                     self.builtin_display.clear_auto_pause();
                     status_item::set_automatic(false);
                     self.automatic = false;
+                    tab_strip::show(None);
                     self.sync_option_click_guard();
                     self.worker.reset_disconnected();
                     self.pending_restart = None;
@@ -348,6 +350,24 @@ impl MainThreadAgent {
                     self.worker.finish_command();
                     self.cancelled.store(false, Ordering::Release);
                     self.latest_debug = Some(*debug);
+                    tab_strip::show(
+                        self.latest_debug
+                            .as_ref()
+                            .filter(|debug| {
+                                super::input::space_hold_deadline(
+                                    macos::last_active_space_change(),
+                                    macos::last_space_gesture(),
+                                    debug.observed_at,
+                                )
+                                .is_none()
+                            })
+                            .and_then(|debug| debug.tab_strip.as_ref()),
+                    );
+                    if let Ok(status) = &result
+                        && let Some(message) = &status.tab_announcement
+                    {
+                        tab_strip::announce(message);
+                    }
                     self.bridge.publish_switcher(*switcher);
                     self.refresh_switcher();
                     // Newer input routinely cancels background work; only
@@ -544,6 +564,7 @@ impl MainThreadAgent {
     fn stop_automatic_and_restore(&mut self, kind: RestoreKind) {
         clear_window_operations_failed_error(&mut self.last_error);
         self.automatic = false;
+        tab_strip::show(None);
         self.sync_option_click_guard();
         self.pending_automatic_start = false;
         self.builtin_display.clear_auto_pause();

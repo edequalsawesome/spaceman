@@ -1,0 +1,71 @@
+use super::{LayoutTree, Node};
+use crate::SlotId;
+
+impl LayoutTree {
+    /// Keep the split and its weights so toggling back restores its geometry.
+    pub(crate) fn toggle_tabbed(&mut self, slot: SlotId) -> bool {
+        toggle_parent(&mut self.root, slot)
+    }
+
+    pub(crate) fn tab_members(&self, slot: SlotId) -> Vec<SlotId> {
+        self.sibling_windows(slot, true)
+    }
+
+    /// Individual windows directly sharing a tile's parent. A temporary fit
+    /// may present a different group than the split that would be saved.
+    pub(crate) fn sibling_windows(&self, slot: SlotId, tabbed_only: bool) -> Vec<SlotId> {
+        let Some(Node::Split {
+            tabbed, children, ..
+        }) = parent_of_leaf(&self.root, slot)
+        else {
+            return Vec::new();
+        };
+        if tabbed_only && !*tabbed {
+            return Vec::new();
+        }
+        children
+            .iter()
+            .map(|child| match child.node {
+                Node::Leaf(id) => Some(id),
+                Node::Split { .. } => None,
+            })
+            .collect::<Option<_>>()
+            .unwrap_or_default()
+    }
+}
+
+fn parent_of_leaf(node: &Node, slot: SlotId) -> Option<&Node> {
+    let Node::Split { children, .. } = node else {
+        return None;
+    };
+    children.iter().find_map(|child| match &child.node {
+        Node::Leaf(id) => (*id == slot).then_some(node),
+        child => parent_of_leaf(child, slot),
+    })
+}
+
+fn toggle_parent(node: &mut Node, slot: SlotId) -> bool {
+    let Node::Split {
+        tabbed, children, ..
+    } = node
+    else {
+        return false;
+    };
+    if children
+        .iter()
+        .any(|child| matches!(child.node, Node::Leaf(id) if id == slot))
+    {
+        if children.len() < 2
+            || !children
+                .iter()
+                .all(|child| matches!(child.node, Node::Leaf(_)))
+        {
+            return false;
+        }
+        *tabbed = !*tabbed;
+        return true;
+    }
+    children
+        .iter_mut()
+        .any(|child| toggle_parent(&mut child.node, slot))
+}

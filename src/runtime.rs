@@ -512,6 +512,78 @@ impl Engine {
         })
     }
 
+    pub(crate) fn toggle_tabbed(&mut self, window: &PhysicalWindowId) -> bool {
+        let Some(slot) = self.slot_for_window(window) else {
+            return false;
+        };
+        if let Some(shown) = self.fit.as_ref().and_then(|fit| fit.tree.as_ref())
+            && shown.sibling_windows(slot, false) != self.layout.sibling_windows(slot, false)
+        {
+            return false;
+        }
+        if self.layout.tab_members(slot).is_empty()
+            && self
+                .layout
+                .sibling_windows(slot, false)
+                .into_iter()
+                .filter(|id| self.model.slot(*id).and_then(Slot::bound_window).is_some())
+                .take(2)
+                .count()
+                < 2
+        {
+            return false;
+        }
+        if !self.layout.toggle_tabbed(slot) {
+            return false;
+        }
+        self.commit_layout();
+        true
+    }
+
+    pub(crate) fn front_tab(&self, window: &PhysicalWindowId) -> Option<PhysicalWindowId> {
+        let members = self
+            .display_layout()
+            .tab_members(self.slot_for_window(window)?);
+        if members.is_empty() {
+            return None;
+        }
+        let bound: std::collections::HashMap<_, _> = self
+            .model
+            .workspace
+            .slots
+            .iter()
+            .filter_map(|slot| Some((slot.id, slot.bound_window()?)))
+            .collect();
+        let group: std::collections::HashSet<_> = members.iter().copied().collect();
+        self.focus_order
+            .iter()
+            .filter(|slot| group.contains(slot))
+            .chain(members.iter())
+            .find_map(|id| bound.get(id).copied().cloned())
+    }
+
+    /// Bound windows in the focused tile's tab container, in tree order.
+    pub(crate) fn tab_windows(&self, window: &PhysicalWindowId) -> Vec<PhysicalWindowId> {
+        let Some(slot) = self.slot_for_window(window) else {
+            return Vec::new();
+        };
+        let members = self.display_layout().tab_members(slot);
+        if members.is_empty() {
+            return Vec::new();
+        }
+        let bound: std::collections::HashMap<_, _> = self
+            .model
+            .workspace
+            .slots
+            .iter()
+            .filter_map(|slot| Some((slot.id, slot.bound_window()?)))
+            .collect();
+        members
+            .into_iter()
+            .filter_map(|id| bound.get(&id).copied().cloned())
+            .collect()
+    }
+
     pub(crate) fn layout(&self) -> &LayoutTree {
         &self.layout
     }
@@ -522,11 +594,41 @@ impl Engine {
 
     /// Each tile's slot, window and frame in `output`, in layout order.
     pub(crate) fn preview_placements(&self, output: crate::Rect) -> Vec<Placement> {
-        placements_for(
-            self.display_layout(),
-            &self.model,
-            &Settings::for_output(output),
-        )
+        let mut placements = self.placements(&Settings::for_output(output));
+        // Members of a tab group are contiguous in tree order and occupy one physical tile.
+        // Give each its own region in the HUD and the switcher's clickable workspace card.
+        for group in placements.chunk_by_mut(|a, b| a.frame == b.frame) {
+            if group.len() < 2 {
+                continue;
+            }
+            let tile = group[0].frame;
+            let Ok(count) = i32::try_from(group.len()) else {
+                continue;
+            };
+            let columns = ((f64::from(count) * f64::from(tile.width.max(1))
+                / f64::from(tile.height.max(1)))
+            .sqrt()
+            .ceil() as i32)
+                .clamp(1, count);
+            let rows = (count - 1) / columns + 1;
+            for (index, placement) in (0..count).zip(group) {
+                let row = index / columns;
+                let column = index % columns;
+                let row_count = columns.min(count - row * columns);
+                let edge = |extent: i32, part: i32, total: i32| {
+                    (i64::from(extent) * i64::from(part) / i64::from(total)) as i32
+                };
+                let x = edge(tile.width, column, row_count);
+                let y = edge(tile.height, row, rows);
+                placement.frame = crate::Rect {
+                    x: tile.x + x,
+                    y: tile.y + y,
+                    width: edge(tile.width, column + 1, row_count) - x,
+                    height: edge(tile.height, row + 1, rows) - y,
+                };
+            }
+        }
+        placements
     }
 
     pub(crate) fn preview(&self, output: crate::Rect) -> Vec<crate::Rect> {
@@ -764,6 +866,66 @@ mod tests {
                 ..output
             }
         );
+    }
+
+    #[test]
+    fn preview_separates_tab_targets_inside_their_shared_tile() {
+        let mut engine = Engine::default();
+        for id in 1..=3 {
+            engine.insert_slot(slot(id));
+        }
+        let windows = engine.bound_windows();
+        assert!(engine.move_window_relative(&windows[2], &windows[1], crate::Direction::Down));
+        assert!(engine.toggle_tabbed(&windows[1]));
+        let area = Rect {
+            width: 1200,
+            height: 800,
+            ..Rect::default()
+        };
+        let actual = engine.placements(&Settings::for_output(area));
+        let preview = engine.preview_placements(area);
+        assert_eq!(preview[0], actual[0]);
+        let shared = actual[1].frame;
+        assert_eq!(actual[2].frame, shared);
+        assert_ne!(preview[1].frame, preview[2].frame);
+        for member in &preview[1..] {
+            assert!(shared.contains(member.frame.x, member.frame.y));
+            assert_eq!(
+                preview
+                    .iter()
+                    .filter(|p| p.frame.contains(member.frame.x, member.frame.y))
+                    .count(),
+                1
+            );
+        }
+        assert_eq!(engine.placements(&Settings::for_output(area)), actual);
+    }
+
+    #[test]
+    fn tab_toggle_rejects_a_temporary_minimum_size_group() {
+        let mut engine = Engine::default();
+        for i in 1..=3 {
+            engine.insert_slot(slot(i));
+        }
+        let windows = engine.bound_windows();
+        let requested = engine.layout.clone();
+        let output = Rect {
+            width: 1000,
+            height: 800,
+            ..Rect::default()
+        };
+        let settings = Settings::for_output(output);
+        let floors = windows
+            .iter()
+            .map(|window| (window.clone(), (400, 200)))
+            .collect();
+        assert!(engine.fit_minimums(&settings, &floors));
+        assert!(engine.display_layout().regroups(&requested));
+        assert!(!engine.toggle_tabbed(&windows[1]));
+        assert_eq!(engine.layout, requested);
+        assert!(engine.display_layout().regroups(&requested));
+        assert!(engine.fit_minimums(&settings, &WindowMinimums::new()));
+        assert!(engine.toggle_tabbed(&windows[1]));
     }
 
     #[test]

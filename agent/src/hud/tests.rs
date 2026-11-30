@@ -698,3 +698,21 @@ fn secondary_click_is_inert_while_status_toast_is_shown_and_overlay_poll_uses_vi
         false
     });
 }
+
+#[test]
+fn narrow_card_cells_keep_disjoint_hit_targets_after_scaling() {
+    let preview = Rect {
+        width: 100,
+        height: 100,
+        ..Rect::default()
+    };
+    let cell = Rect {
+        width: 10,
+        height: 100,
+        ..Rect::default()
+    };
+    let (left, _, width, _) = grow::scale_tile_in(cell, preview, 0.0, 50.0, 30.0, 2.0, 12.0);
+    let next = Rect { x: 10, ..cell };
+    let (right, _, _, _) = grow::scale_tile_in(next, preview, 0.0, 50.0, 30.0, 2.0, 12.0);
+    assert!(width > 0.0 && left + width <= right);
+}

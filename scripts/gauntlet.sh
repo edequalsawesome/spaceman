@@ -8,7 +8,7 @@
 # --out     receipt directory (default /tmp/spaceman-gauntlet-<timestamp>).
 # --host    run on another Mac over ssh: copies both apps there, runs, and copies the receipt back.
 #           GAUNTLET_SSH replaces the ssh command (for example "ssh -i KEY -J JUMP").
-# --only    comma-separated scenarios: switch,focus,reflow,float,scratchpad,crash. boot and recovery
+# --only    comma-separated scenarios: switch,focus,tabs,reflow,float,scratchpad,crash. boot and recovery
 #           always run.
 #
 # The target Mac needs a logged-in desktop, Accessibility granted to that Spaceman.app (grants follow

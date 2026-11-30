@@ -6,6 +6,7 @@ use super::{Child, LayoutTree, MIN_TILE_EXTENT, Node};
 
 mod dwindle_close_open;
 mod dwindle_nested_manual_axis;
+mod tabs;
 
 #[test]
 fn edge_insertion_after_resize_uses_the_destination_weight_scale() {
@@ -239,6 +240,7 @@ fn fitting_minimums_reaches_into_nested_splits_and_leaves_impossible_splits_alon
     let mut layout = LayoutTree {
         root: Node::Split {
             axis: Axis::Horizontal,
+            tabbed: false,
             auto_axis: false,
             children: vec![
                 Child {
@@ -249,6 +251,7 @@ fn fitting_minimums_reaches_into_nested_splits_and_leaves_impossible_splits_alon
                     weight: 1,
                     node: Node::Split {
                         axis: Axis::Vertical,
+                        tabbed: false,
                         auto_axis: false,
                         children: vec![
                             Child {

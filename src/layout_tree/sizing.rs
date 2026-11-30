@@ -320,7 +320,13 @@ fn resize_candidate(
     path: Vec<usize>,
     drag_axis: Axis,
 ) -> Option<ResizeCandidate> {
-    let Node::Split { axis, children, .. } = node else {
+    let Node::Split {
+        tabbed: false,
+        axis,
+        children,
+        ..
+    } = node
+    else {
         return None;
     };
     let frames = partition_children(frame, *axis, children);
@@ -441,6 +447,7 @@ fn nearest_split_on(
     path: Vec<usize>,
 ) -> Option<(Vec<usize>, usize)> {
     let Node::Split {
+        tabbed: false,
         axis: split_axis,
         children,
         ..
@@ -511,7 +518,12 @@ fn sizing_parent(
     slot: SlotId,
     path: Vec<usize>,
 ) -> Option<(Vec<usize>, usize, usize)> {
-    let Node::Split { children, .. } = node else {
+    let Node::Split {
+        tabbed: false,
+        children,
+        ..
+    } = node
+    else {
         return None;
     };
     let index = children
@@ -522,6 +534,9 @@ fn sizing_parent(
     }
     let mut child_path = path.clone();
     child_path.push(index);
+    if matches!(children[index].node, Node::Split { tabbed: true, .. }) {
+        return Some((path, index, children.len()));
+    }
     let nested = sizing_parent(&children[index].node, slot, child_path)?;
     if nested.2 == 1 && children.len() > 1 {
         Some((path, index, children.len()))
@@ -535,6 +550,7 @@ fn minimum_extent(node: &Node, axis: Axis, minimums: Minimums<'_>) -> i32 {
         Node::Leaf(slot) => minimums.leaf(*slot, axis),
         Node::Split {
             axis: split_axis,
+            tabbed: false,
             children,
             ..
         } if *split_axis == axis => children
@@ -553,7 +569,13 @@ fn minimum_extent(node: &Node, axis: Axis, minimums: Minimums<'_>) -> i32 {
 const MINIMUM_TOLERANCE: i32 = 2;
 
 fn fit_node(node: &mut Node, frame: Rect, minimums: &HashMap<SlotId, (i32, i32)>) -> bool {
-    let Node::Split { axis, children, .. } = node else {
+    let Node::Split {
+        tabbed: false,
+        axis,
+        children,
+        ..
+    } = node
+    else {
         return false;
     };
     let extents = partition_children(frame, *axis, children)
@@ -593,6 +615,7 @@ pub(super) fn required_extent(
         }
         Node::Split {
             axis: split_axis,
+            tabbed: false,
             children,
             ..
         } if *split_axis == axis => children

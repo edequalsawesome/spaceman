@@ -171,6 +171,11 @@ Accessibility's three-finger drag, macOS moves its own swipes to four fingers; t
 swipe** in Settings › Labs to move Spaceman's swipe to four fingers too. Like macOS Spaces, the swipe follows
 Natural scrolling: with it off, swiping right goes to the next workspace.
 
+To stack sibling tiles, focus one and run `spaceman ctl tab toggle`. Use `spaceman ctl tab next`
+or `spaceman ctl tab prev` to bring another window forward in that tile. Toggle again to restore
+the split. A tab strip briefly shows the group and its active window when you focus or switch tabs. Assign keys
+in Settings › Shortcuts or in your config.
+
 Every shortcut can be rebound in `config.toml`'s `[shortcuts]` table, for example to match a Linux
 tiling setup; see [Configuration › Shortcuts](docs/configuration.md#shortcuts).
 

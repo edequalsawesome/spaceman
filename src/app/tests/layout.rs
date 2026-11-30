@@ -488,3 +488,124 @@ fn reorder_moves_to_an_empty_workspace_on_the_adjacent_display() {
         Some(WorkspaceId::SIX)
     );
 }
+
+#[test]
+fn nested_tab_commands_cycle_only_the_stack_and_restore_the_split() {
+    let [editor, browser, terminal] = [window(10), window(20), window(30)];
+    let mut rt = runtime(FakeBackend {
+        focused: Some(browser.clone()),
+        ..FakeBackend::default()
+    });
+    let ws = WorkspaceId::ONE;
+    for window in [&editor, &browser, &terminal] {
+        rt.backend.frames.insert(window.clone(), frame(50));
+        bind(&mut rt, ws, window);
+    }
+    assert!(rt.workspaces.engine_mut(ws).move_window_relative(
+        &terminal,
+        &browser,
+        Direction::Down
+    ));
+    let cancelled = AtomicBool::new(false);
+    rt.layout_workspace(ws, outputs().main().frame, &cancelled);
+    let original = rt.backend.frames.clone();
+
+    let grouped = rt.toggle_tabbed(outputs(), &cancelled).unwrap();
+    assert_eq!(
+        grouped.tab_announcement.as_deref(),
+        Some("Windows grouped. Tab 1 of 2")
+    );
+    assert!(rt.status(0, &outputs()).tab_announcement.is_none());
+    assert_eq!(rt.backend.frames[&editor], original[&editor]);
+    assert_eq!(rt.backend.frames[&browser], rt.backend.frames[&terminal]);
+    assert_eq!(
+        rt.backend.workspace_state.as_ref(),
+        Some(&rt.workspaces.state())
+    );
+
+    let mut restored = Workspaces::default();
+    let saved = serde_json::to_vec(rt.backend.workspace_state.as_ref().unwrap()).unwrap();
+    let saved: crate::workspace::WorkspaceState = serde_json::from_slice(&saved).unwrap();
+    saved.validate().unwrap();
+    restored.restore(saved);
+    assert_eq!(
+        restored.engine(ws).tab_windows(&browser),
+        vec![browser.clone(), terminal.clone()]
+    );
+
+    for (backward, expected, index) in [
+        (false, &terminal, 1),
+        (false, &browser, 0),
+        (true, &terminal, 1),
+    ] {
+        rt.cycle_tab(outputs(), &cancelled, backward).unwrap();
+        assert_eq!(rt.backend.focused.as_ref(), Some(expected));
+        let strip = rt.debug_state(&outputs()).tab_strip.unwrap();
+        assert_eq!(
+            strip,
+            (
+                rt.backend.frames[expected],
+                vec![browser.app.pid, terminal.app.pid],
+                index,
+                expected.window_id
+            )
+        );
+    }
+    // Returning from the editor selects the last-used tab, even with recent_focus off.
+    assert_eq!(
+        rt.focus_target(Some(&editor), Direction::Right, &outputs()),
+        Some(terminal.clone())
+    );
+    let split = rt.toggle_tabbed(outputs(), &cancelled).unwrap();
+    assert_eq!(split.tab_announcement.as_deref(), Some("Split restored"));
+    assert_eq!(rt.backend.frames, original);
+    assert!(rt.debug_state(&outputs()).tab_strip.is_none());
+    assert!(rt.cycle_tab(outputs(), &cancelled, false).is_err());
+}
+
+#[test]
+fn reorder_and_center_drop_swap_with_the_visible_tab() {
+    for drag in [false, true] {
+        let [editor, browser, terminal] = [window(10), window(20), window(30)];
+        let mut rt = runtime(FakeBackend {
+            focused: Some(browser.clone()),
+            ..FakeBackend::default()
+        });
+        let ws = WorkspaceId::ONE;
+        for window in [&editor, &browser, &terminal] {
+            rt.backend.frames.insert(window.clone(), frame(50));
+            bind(&mut rt, ws, window);
+        }
+        assert!(rt.workspaces.engine_mut(ws).move_window_relative(
+            &terminal,
+            &browser,
+            Direction::Down
+        ));
+        let cancelled = AtomicBool::new(false);
+        rt.toggle_tabbed(outputs(), &cancelled).unwrap();
+        rt.cycle_tab(outputs(), &cancelled, false).unwrap();
+        rt.focus_relative(Direction::Left, outputs(), &cancelled)
+            .unwrap();
+        assert_eq!(rt.backend.focused.as_ref(), Some(&editor));
+        let editor_frame = rt.backend.frames[&editor];
+        let group_frame = rt.backend.frames[&terminal];
+
+        if drag {
+            rt.drop_window(
+                editor.clone(),
+                commands::rect_center(group_frame),
+                false,
+                outputs(),
+                &cancelled,
+            )
+            .unwrap();
+        } else {
+            rt.reorder_focused(Direction::Right, outputs(), &cancelled)
+                .unwrap();
+        }
+
+        assert_eq!(rt.backend.frames[&terminal], editor_frame);
+        assert_eq!(rt.backend.frames[&editor], group_frame);
+        assert_eq!(rt.backend.frames[&browser], group_frame);
+    }
+}

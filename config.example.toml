@@ -122,6 +122,9 @@ monitor = "main"
 # [shortcuts.bindings]
 # "alt+shift+ctrl+left" = "focus left"
 # "alt+shift+ctrl+right" = "focus right"
+# "ctrl+alt+t" = "tab toggle"
+# "ctrl+alt+j" = "tab next"
+# "ctrl+alt+k" = "tab prev"
 # "alt+shift+b" = "balance"
 # "ctrl+alt+w" = "resize width 1200"
 

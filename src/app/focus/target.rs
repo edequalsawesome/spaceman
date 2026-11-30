@@ -60,7 +60,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let managed = origin
             .and_then(|window| self.workspaces.workspace_of(window))
             .filter(|workspace| self.is_visible(*workspace, outputs));
-        match (origin, managed) {
+        let target = match (origin, managed) {
             (Some(focused), Some(workspace)) => self
                 .stacked_target(workspace, focused, direction)
                 .or_else(|| {
@@ -70,7 +70,24 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             // Focus is on a floating window, dialog or popup, or nowhere: the
             // key brings it back onto the tiles instead of doing nothing.
             _ => self.rescue_target(origin, direction, outputs),
+        }?;
+        Some(match self.workspaces.workspace_of(&target) {
+            Some(workspace) => self.front_tab_or_window(workspace, target),
+            None => target,
+        })
+    }
+
+    /// Resolve a geometry hit on coincident tab frames to the last focused member.
+    pub(in crate::app) fn front_tab_or_window(
+        &self,
+        workspace: WorkspaceId,
+        window: crate::PhysicalWindowId,
+    ) -> crate::PhysicalWindowId {
+        if self.workspaces.deck(workspace).is_monocle() {
+            return window;
         }
+        let engine = self.workspaces.engine(workspace);
+        engine.front_tab(&window).unwrap_or(window)
     }
 
     fn rescue_target(

@@ -24,7 +24,7 @@ const REQUEST_READ_TIMEOUT: Duration = Duration::from_millis(250);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(6);
 
-pub const COMMAND_USAGE: &str = "status|debug|settings|open TARGET|open-settings|open-accessibility|check-for-updates|toggle-launch-at-login|switch WORKSPACE|switch next|prev|switch-target WORKSPACE [--slot ID|--window ID]|back-and-forth|move-workspace [next|prev|DISPLAY]|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|move-app ID WORKSPACE|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|scratchpad toggle|scratchpad mark|pause|resume|retile|wrong|restore-command-tab|restart|quit";
+pub const COMMAND_USAGE: &str = "status|debug|settings|open TARGET|open-settings|open-accessibility|check-for-updates|toggle-launch-at-login|switch WORKSPACE|switch next|prev|switch-target WORKSPACE [--slot ID|--window ID]|back-and-forth|move-workspace [next|prev|DISPLAY]|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|move-app ID WORKSPACE|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|tab toggle|tab next|tab prev|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|scratchpad toggle|scratchpad mark|pause|resume|retile|wrong|restore-command-tab|restart|quit";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Command {
@@ -258,6 +258,9 @@ fn parse_line(line: &str) -> Result<Command, String> {
         ["move-direction", direction] => WorkerAction::Reorder(direction.parse()?),
         ["layout"] => WorkerAction::ToggleLayout,
         ["fullscreen"] => WorkerAction::ToggleFullscreenLayout,
+        ["tab", "toggle"] => WorkerAction::ToggleTabbed,
+        ["tab", "next"] => WorkerAction::NextTab,
+        ["tab", "prev"] => WorkerAction::PreviousTab,
         ["float"] => WorkerAction::ToggleFloat,
         ["pin"] => WorkerAction::TogglePin,
         ["resize", "shrink"] => WorkerAction::Resize(ResizeDirection::Shrink),
@@ -476,6 +479,9 @@ mod tests {
         assert!(parse_line("balance now").is_err());
         assert_eq!(queued("focus next"), WorkerAction::CycleFocus);
         assert_eq!(queued("focus prev"), WorkerAction::CycleFocusPrevious);
+        assert_eq!(queued("tab toggle"), WorkerAction::ToggleTabbed);
+        assert_eq!(queued("tab next"), WorkerAction::NextTab);
+        assert_eq!(queued("tab prev"), WorkerAction::PreviousTab);
         assert_eq!(queued("fullscreen"), WorkerAction::ToggleFullscreenLayout);
         assert_eq!(queued("float"), WorkerAction::ToggleFloat);
         assert_eq!(queued("pin"), WorkerAction::TogglePin);

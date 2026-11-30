@@ -348,6 +348,9 @@ pub(crate) enum WorkerAction {
     /// Equalize the focused tile's immediate split.
     Balance,
     ToggleFullscreenLayout,
+    ToggleTabbed,
+    NextTab,
+    PreviousTab,
     /// Float the focused window above the workspace's tiles, or tile it again.
     ToggleFloat,
     /// Pin the focused window (floating it first) on every workspace, or unpin it.
@@ -424,6 +427,9 @@ impl WorkerAction {
             Self::ResizeTo(..) => "resize queued".into(),
             Self::Balance => "balance queued".into(),
             Self::ToggleFullscreenLayout => "fullscreen layout toggle queued".into(),
+            Self::ToggleTabbed => "toggle tabbed container queued".into(),
+            Self::NextTab => "focus next tab queued".into(),
+            Self::PreviousTab => "focus previous tab queued".into(),
             Self::ToggleFloat => "float toggle queued".into(),
             Self::TogglePin => "pin toggle queued".into(),
             Self::MarkWrong(_) => "marking the journal".into(),

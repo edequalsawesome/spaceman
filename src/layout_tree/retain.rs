@@ -15,6 +15,7 @@ pub(super) fn retain_root(
     match root {
         Node::Split {
             axis,
+            tabbed,
             auto_axis,
             children,
         } => {
@@ -24,6 +25,7 @@ pub(super) fn retain_root(
             match surviving.len() {
                 0 => Node::Split {
                     axis,
+                    tabbed: false,
                     auto_axis,
                     children: Vec::new(),
                 },
@@ -40,6 +42,7 @@ pub(super) fn retain_root(
                     } else {
                         axis
                     },
+                    tabbed: false,
                     auto_axis,
                     children: surviving,
                 },
@@ -49,6 +52,7 @@ pub(super) fn retain_root(
                     }
                     Node::Split {
                         axis,
+                        tabbed,
                         auto_axis,
                         children: surviving,
                     }
@@ -57,6 +61,7 @@ pub(super) fn retain_root(
         }
         other => retain_node(other, retained, output, reorient).unwrap_or(Node::Split {
             axis: fallback_axis,
+            tabbed: false,
             auto_axis: false,
             children: Vec::new(),
         }),
@@ -73,6 +78,7 @@ pub(super) fn retain_node(
         Node::Leaf(slot) => retained.contains(&slot).then_some(Node::Leaf(slot)),
         Node::Split {
             axis,
+            tabbed,
             auto_axis,
             children,
         } => {
@@ -86,6 +92,7 @@ pub(super) fn retain_node(
                 1 if reorient && !auto_axis && matches!(surviving[0].node, Node::Leaf(_)) => {
                     Some(Node::Split {
                         axis,
+                        tabbed: false,
                         auto_axis,
                         children: surviving,
                     })
@@ -103,6 +110,7 @@ pub(super) fn retain_node(
                     }
                     Some(Node::Split {
                         axis,
+                        tabbed,
                         auto_axis,
                         children: surviving,
                     })
@@ -150,24 +158,34 @@ pub(super) fn reorient_children(children: &mut [Child], frame: Rect, axis: Axis)
 pub(super) fn reorient_dwindle(node: &mut Node, frame: Rect) {
     let Node::Split {
         axis,
+        tabbed,
         auto_axis,
         children,
     } = node
     else {
         return;
     };
+    if *tabbed {
+        return;
+    }
     if *auto_axis {
         *axis = longer_axis(frame);
     }
     reorient_children(children, frame, *axis);
 }
 
-pub(super) fn collapse(axis: Axis, auto_axis: bool, mut children: Vec<Child>) -> Option<Node> {
+pub(super) fn collapse(
+    axis: Axis,
+    tabbed: bool,
+    auto_axis: bool,
+    mut children: Vec<Child>,
+) -> Option<Node> {
     match children.len() {
         0 => None,
         1 => Some(children.remove(0).node),
         _ => Some(Node::Split {
             axis,
+            tabbed,
             auto_axis,
             children,
         }),
@@ -180,6 +198,7 @@ pub(super) fn extract(node: Node, slot: SlotId) -> (Option<Node>, Option<Node>) 
         Node::Leaf(existing) => (Some(Node::Leaf(existing)), None),
         Node::Split {
             axis,
+            tabbed,
             auto_axis,
             mut children,
         } => {
@@ -196,7 +215,7 @@ pub(super) fn extract(node: Node, slot: SlotId) -> (Option<Node>, Option<Node>) 
                             },
                         );
                     }
-                    return (collapse(axis, auto_axis, children), Some(moved));
+                    return (collapse(axis, tabbed, auto_axis, children), Some(moved));
                 }
                 if let Some(remaining) = remaining {
                     children.insert(
@@ -211,6 +230,7 @@ pub(super) fn extract(node: Node, slot: SlotId) -> (Option<Node>, Option<Node>) 
             (
                 Some(Node::Split {
                     axis,
+                    tabbed,
                     auto_axis,
                     children,
                 }),

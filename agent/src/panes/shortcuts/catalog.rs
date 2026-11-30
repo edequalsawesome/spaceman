@@ -187,6 +187,14 @@ pub const LAYOUT_ACTIONS: &[Action] = &[
         "fullscreen",
         letter(true, 'f'),
     ),
+    action(
+        "toggle-tabbed",
+        "Toggle tabbed container",
+        "tab toggle",
+        None,
+    ),
+    action("next-tab", "Focus next tab", "tab next", None),
+    action("previous-tab", "Focus previous tab", "tab prev", None),
     action("balance", "Balance layout", "balance", None),
     action("retile", "Retile", "retile", None),
 ];

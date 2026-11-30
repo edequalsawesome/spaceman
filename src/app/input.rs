@@ -149,6 +149,9 @@ pub(super) fn held_by_space_change(
             | WorkerAction::CycleFocusPrevious
             | WorkerAction::Focus(_)
             | WorkerAction::Reorder(_)
+            | WorkerAction::ToggleTabbed
+            | WorkerAction::NextTab
+            | WorkerAction::PreviousTab
             | WorkerAction::ToggleLayout
             | WorkerAction::Resize(_)
             | WorkerAction::ResizeTo(..)
@@ -157,10 +160,20 @@ pub(super) fn held_by_space_change(
             | WorkerAction::ToggleFloat
             | WorkerAction::TogglePin
     );
+    focused_command
+        .then(|| space_hold_deadline(changed, gesture, now))
+        .flatten()
+}
+
+pub(super) fn space_hold_deadline(
+    changed: Option<Instant>,
+    gesture: Option<Instant>,
+    now: Instant,
+) -> Option<Instant> {
     let changed = changed.map(|at| at + super::SPACE_TRANSITION_SETTLE);
     let gesture = gesture.map(|at| at + super::SPACE_GESTURE_SETTLE);
     let until = changed.max(gesture)?;
-    (focused_command && now < until).then_some(until)
+    (now < until).then_some(until)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -549,6 +562,9 @@ mod tests {
         for action in [
             WorkerAction::MoveFocused(workspace),
             WorkerAction::CycleFocus,
+            WorkerAction::NextTab,
+            WorkerAction::PreviousTab,
+            WorkerAction::ToggleTabbed,
             WorkerAction::Focus(Direction::Right),
         ] {
             let input = QueuedInput::Action(action);

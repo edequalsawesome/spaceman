@@ -12,6 +12,7 @@ pub(super) struct CycleStatus {
     pub(super) menu: Vec<status_item::DisplayWorkspaces>,
     pub(super) failed: usize,
     pub(super) hud: Option<UiHudEvent>,
+    pub(super) tab_announcement: Option<String>,
     /// What the window overlay shows, when it asked.
     pub(super) window_overlay: Option<UiWindowOverlay>,
 }
@@ -309,6 +310,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::CycleFocusPrevious => self.cycle_focus_previous(outputs, cancelled),
             WorkerAction::Focus(direction) => self.focus_relative(direction, outputs, cancelled),
             WorkerAction::Reorder(direction) => self.reorder_focused(direction, outputs, cancelled),
+            WorkerAction::ToggleTabbed => self.toggle_tabbed(outputs, cancelled),
+            WorkerAction::NextTab => self.cycle_tab(outputs, cancelled, false),
+            WorkerAction::PreviousTab => self.cycle_tab(outputs, cancelled, true),
             WorkerAction::ToggleLayout => self.toggle_layout(outputs, cancelled),
             WorkerAction::Resize(direction) => self.resize_focused(direction, outputs, cancelled),
             WorkerAction::ResizeTo(axis, points) => {
@@ -753,6 +757,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             active,
             failed,
             hud: None,
+            tab_announcement: None,
             window_overlay: None,
         }
     }
