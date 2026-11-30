@@ -77,6 +77,14 @@ VoiceOver announces grouping and restoring the split. Left and right focus step 
 or `spaceman ctl tab prev`. Toggle the container again to return to the split. All three actions
 are available in Settings › Shortcuts and start without a key binding.
 
+To group windows across different splits, focus the window you want to move and run
+`spaceman ctl tab join right` (or `left`, `up`, or `down`). It joins the neighboring tile on the same
+workspace. If that tile already contains tabs, the focused window joins the group.
+
+To reset a nested layout, run `spaceman ctl flatten`. It puts all tiles in one equal-weight split
+along the root axis, preserving their order and dissolving tab groups. Window minimum sizes can
+still require a different arrangement on screen.
+
 Fullscreen Layout is a workspace mode: every tiled window receives the full display frame (less any
 `settings.gaps` edge padding, and centered at `settings.single_window_max_width` when set, and at
 `settings.single_window_max_height` with the `single_window_height` Lab), and the

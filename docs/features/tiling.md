@@ -33,6 +33,8 @@ Automatic tiling                                        // tile.auto
     └── In a floating tab group -> the incoming tab, the one new window of the app where the outgoing tab was, takes its float (workspace, manual or automatic, pin), so the group stays floating where it was and parks with its workspace; caught mid-switch with the old tab still listed at that frame, it waits up to a second before it is adopted as a new window (#747); right after a desktop switch, a window of the same app at the float's frame on the arriving desktop neither takes the float nor waits for it (#769)
 
 Tabbed containers
+├── ctl tab join <dir> -> move the focused window into a tab group with a spatial neighbor on its workspace
+├── ctl flatten -> dissolve nested splits and tab groups into one equal-weight split on the root axis
 ├── ctl tab toggle -> group the focused window’s split (at least two bound windows, no nested splits) or restore its layout
 ├── ctl focus left / right -> step through tabs, then navigate out at the ends
 └── ctl tab next / prev -> cycle within that container while surrounding tiles stay in place

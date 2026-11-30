@@ -173,3 +173,22 @@ fn final_tab_keeps_the_manual_axis_for_the_next_dwindle_window() {
     assert_eq!(frames[2].1.width, 2060);
     assert_eq!(frames[1].1.y + frames[1].1.height, frames[2].1.y);
 }
+
+#[test]
+fn joining_moves_only_one_member_between_groups_and_preserves_failed_edits() {
+    let [a, b, c, d, e] = [1, 2, 3, 4, 5].map(SlotId);
+    let mut tree = LayoutTree::flat(Axis::Vertical, [a, b, c, d, e]);
+    assert!(tree.join_tab(a, b));
+    assert!(tree.join_tab(c, d));
+    assert!(tree.join_tab(e, a));
+    assert_eq!(tree.tab_members(a), [b, a, e]);
+    assert!(tree.join_tab(a, c));
+    assert_eq!(tree.tab_members(b), [b, e]);
+    assert_eq!(tree.tab_members(d), [d, c, a]);
+    tree.validate(&[1, 2, 3, 4, 5].map(bound_slot)).unwrap();
+    let saved = tree.clone();
+    for (from, to) in [(a, c), (b, b), (SlotId(99), a), (a, SlotId(99))] {
+        assert!(!tree.join_tab(from, to));
+        assert_eq!(tree, saved);
+    }
+}

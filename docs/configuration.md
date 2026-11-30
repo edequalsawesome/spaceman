@@ -369,6 +369,8 @@ Commands:
 | `layout` | Toggle the active layout's root split axis |
 | `tab toggle` | Switch the focused container between split and tabbed layouts |
 | `tab next` / `tab prev` | Focus the next or previous window in the tabbed container |
+| `tab join left/right/up/down` | Group the focused window with the neighboring tile in that direction |
+| `flatten` | Arrange all workspace tiles in one equal-weight split |
 | `fullscreen` | Toggle Fullscreen Layout |
 | `float` | Float the focused window, or tile it again |
 | `pin` | Pin the focused window on every workspace of its display (floating it first), or unpin it |

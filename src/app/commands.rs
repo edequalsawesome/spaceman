@@ -424,6 +424,31 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         Ok(status)
     }
 
+    pub(super) fn flatten_layout(
+        &mut self,
+        outputs: macos::DisplayOutputs,
+        cancelled: &AtomicBool,
+    ) -> Result<CycleStatus, String> {
+        let visible = self.visible_workspaces(&outputs);
+        let (shown, _) = self.focused_visible_workspace(&visible, &outputs)?;
+        let workspace = shown.workspace;
+        self.workspaces
+            .deck(workspace)
+            .require_split("flattening")?;
+        let engine = self.workspaces.engine_mut(workspace);
+        let previous = engine.clone();
+        if !engine.flatten_layout() {
+            self.persist_workspace_state_if_changed()?;
+            return Ok(self.status(0, &outputs));
+        }
+        let (mut status, applied) =
+            self.persist_layout_edit(workspace, previous, &outputs, cancelled)?;
+        if applied {
+            status.tab_announcement = Some("Workspace flattened".into());
+        }
+        Ok(status)
+    }
+
     pub(super) fn toggle_fullscreen_layout(
         &mut self,
         outputs: macos::DisplayOutputs,
@@ -455,6 +480,25 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         status.hud =
             Some(self.hud_for(workspace, UiHudKind::Fullscreen { enabled }, None, &outputs));
         Ok(status)
+    }
+
+    fn persist_layout_edit(
+        &mut self,
+        workspace: WorkspaceId,
+        previous: crate::Engine,
+        outputs: &macos::DisplayOutputs,
+        cancelled: &AtomicBool,
+    ) -> Result<(CycleStatus, bool), String> {
+        if let Err(error) = self.persist_workspace_state_if_changed() {
+            *self.workspaces.engine_mut(workspace) = previous;
+            return Err(error);
+        }
+        let layout = self.layout_workspace(
+            workspace,
+            output_for(&self.workspaces, workspace, outputs),
+            cancelled,
+        );
+        Ok((self.status(layout.failed, outputs), layout.applied))
     }
 
     fn relayout_persist(

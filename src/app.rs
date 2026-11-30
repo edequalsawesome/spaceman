@@ -348,6 +348,8 @@ pub(crate) enum WorkerAction {
     /// Equalize the focused tile's immediate split.
     Balance,
     ToggleFullscreenLayout,
+    JoinTab(Direction),
+    Flatten,
     ToggleTabbed,
     NextTab,
     PreviousTab,
@@ -427,6 +429,8 @@ impl WorkerAction {
             Self::ResizeTo(..) => "resize queued".into(),
             Self::Balance => "balance queued".into(),
             Self::ToggleFullscreenLayout => "fullscreen layout toggle queued".into(),
+            Self::JoinTab(direction) => format!("join tab {direction} queued"),
+            Self::Flatten => "flatten workspace queued".into(),
             Self::ToggleTabbed => "toggle tabbed container queued".into(),
             Self::NextTab => "focus next tab queued".into(),
             Self::PreviousTab => "focus previous tab queued".into(),

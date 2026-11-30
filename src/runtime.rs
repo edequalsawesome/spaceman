@@ -1,3 +1,5 @@
+mod grouping;
+
 use crate::{
     Model, NativeObservation, PhysicalWindowId, Placement, Reconciliation, ReconciliationEvidence,
     Settings, Slot,
@@ -512,34 +514,6 @@ impl Engine {
         })
     }
 
-    pub(crate) fn toggle_tabbed(&mut self, window: &PhysicalWindowId) -> bool {
-        let Some(slot) = self.slot_for_window(window) else {
-            return false;
-        };
-        if let Some(shown) = self.fit.as_ref().and_then(|fit| fit.tree.as_ref())
-            && shown.sibling_windows(slot, false) != self.layout.sibling_windows(slot, false)
-        {
-            return false;
-        }
-        if self.layout.tab_members(slot).is_empty()
-            && self
-                .layout
-                .sibling_windows(slot, false)
-                .into_iter()
-                .filter(|id| self.model.slot(*id).and_then(Slot::bound_window).is_some())
-                .take(2)
-                .count()
-                < 2
-        {
-            return false;
-        }
-        if !self.layout.toggle_tabbed(slot) {
-            return false;
-        }
-        self.commit_layout();
-        true
-    }
-
     pub(crate) fn front_tab(&self, window: &PhysicalWindowId) -> Option<PhysicalWindowId> {
         let members = self
             .display_layout()
@@ -866,6 +840,25 @@ mod tests {
                 ..output
             }
         );
+    }
+
+    #[test]
+    fn flatten_resets_groups_and_weights_in_requested_tree_order() {
+        let mut engine = Engine::default();
+        for id in 1..=4 {
+            engine.insert_slot(slot(id));
+        }
+        engine.commit_layout_tree(LayoutTree::weighted_flat(
+            crate::Axis::Vertical,
+            (1..=4).map(|id| (crate::SlotId(id), id as u32)),
+        ));
+        let windows = engine.bound_windows();
+        assert!(engine.join_tab(&windows[0], &windows[2]));
+        let order = engine.layout.slots();
+        let axis = engine.layout.root_axis();
+        assert!(engine.flatten_layout());
+        assert_eq!(engine.layout, LayoutTree::flat(axis, order));
+        assert!(!engine.flatten_layout());
     }
 
     #[test]

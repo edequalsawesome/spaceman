@@ -174,7 +174,9 @@ Natural scrolling: with it off, swiping right goes to the next workspace.
 To stack sibling tiles, focus one and run `spaceman ctl tab toggle`. Use `spaceman ctl tab next`
 or `spaceman ctl tab prev` to bring another window forward in that tile. Toggle again to restore
 the split. A tab strip briefly shows the group and its active window when you focus or switch tabs. Assign keys
-in Settings › Shortcuts or in your config.
+in Settings › Shortcuts or in your config. To group the focused window with its right-hand neighbor, run
+`spaceman ctl tab join right`. To turn every tile on the workspace back into one even split, run
+`spaceman ctl flatten`.
 
 Every shortcut can be rebound in `config.toml`'s `[shortcuts]` table, for example to match a Linux
 tiling setup; see [Configuration › Shortcuts](docs/configuration.md#shortcuts).

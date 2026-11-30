@@ -149,6 +149,8 @@ pub(super) fn held_by_space_change(
             | WorkerAction::CycleFocusPrevious
             | WorkerAction::Focus(_)
             | WorkerAction::Reorder(_)
+            | WorkerAction::JoinTab(_)
+            | WorkerAction::Flatten
             | WorkerAction::ToggleTabbed
             | WorkerAction::NextTab
             | WorkerAction::PreviousTab
@@ -564,6 +566,8 @@ mod tests {
             WorkerAction::CycleFocus,
             WorkerAction::NextTab,
             WorkerAction::PreviousTab,
+            WorkerAction::JoinTab(Direction::Left),
+            WorkerAction::Flatten,
             WorkerAction::ToggleTabbed,
             WorkerAction::Focus(Direction::Right),
         ] {

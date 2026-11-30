@@ -337,6 +337,8 @@ fn worker_action(command: &Command) -> WorkerAction {
         Command::FocusPrev => WorkerAction::CycleFocusPrevious,
         Command::MoveDirection(direction) => WorkerAction::Reorder(*direction),
         Command::Layout => WorkerAction::ToggleLayout,
+        Command::JoinTab(direction) => WorkerAction::JoinTab(*direction),
+        Command::Flatten => WorkerAction::Flatten,
         Command::ToggleTabbed => WorkerAction::ToggleTabbed,
         Command::NextTab => WorkerAction::NextTab,
         Command::PreviousTab => WorkerAction::PreviousTab,

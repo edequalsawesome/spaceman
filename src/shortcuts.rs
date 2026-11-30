@@ -318,6 +318,8 @@ pub enum Command {
     MoveDirection(Direction),
     Layout,
     Fullscreen,
+    JoinTab(Direction),
+    Flatten,
     ToggleTabbed,
     NextTab,
     PreviousTab,
@@ -331,7 +333,7 @@ pub enum Command {
     Retile,
 }
 
-pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|tab toggle|tab next|tab prev|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
+pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|tab toggle|tab join DIR|flatten|tab next|tab prev|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
 
 /// `[shortcuts]` as written.
 #[derive(Deserialize)]
@@ -556,6 +558,8 @@ pub fn parse_command(source: &str) -> Result<Option<Command>, String> {
         ["move-direction", direction] => Command::MoveDirection(direction.parse()?),
         ["layout"] => Command::Layout,
         ["fullscreen"] => Command::Fullscreen,
+        ["tab", "join", direction] => Command::JoinTab(direction.parse()?),
+        ["flatten"] => Command::Flatten,
         ["tab", "toggle"] => Command::ToggleTabbed,
         ["tab", "next"] => Command::NextTab,
         ["tab", "prev"] => Command::PreviousTab,
@@ -642,6 +646,8 @@ impl Command {
             Self::MoveDirection(direction) => format!("move window {direction}"),
             Self::Layout => "toggle layout".into(),
             Self::Fullscreen => "toggle fullscreen layout".into(),
+            Self::JoinTab(direction) => format!("join tab {direction}"),
+            Self::Flatten => "flatten workspace".into(),
             Self::ToggleTabbed => "toggle tabbed container".into(),
             Self::NextTab => "focus next tab".into(),
             Self::PreviousTab => "focus previous tab".into(),
@@ -768,6 +774,8 @@ mod tests {
             ("layout", Some(Command::Layout)),
             ("float", Some(Command::Float)),
             ("pin", Some(Command::Pin)),
+            ("tab join right", Some(Command::JoinTab(Direction::Right))),
+            ("flatten", Some(Command::Flatten)),
             ("tab toggle", Some(Command::ToggleTabbed)),
             ("tab next", Some(Command::NextTab)),
             ("tab prev", Some(Command::PreviousTab)),
