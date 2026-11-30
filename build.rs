@@ -14,8 +14,11 @@ fn main() {
     println!("cargo:rustc-link-lib=framework=CoreImage");
     println!("cargo:rustc-link-lib=framework=QuartzCore");
 
+    println!("cargo:rerun-if-changed=native/tab_strip.m");
+
     cc::Build::new()
         .file("native/permission_guide.m")
+        .file("native/tab_strip.m")
         .flag("-fobjc-arc")
         .compile("spaceman_permission_guide");
 }

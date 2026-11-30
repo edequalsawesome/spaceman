@@ -289,6 +289,8 @@ pub(crate) fn ctl_help(executable: &str) -> String {
         "  move-direction <left|down|up|right>",
         "                             Reorder the focused window in a direction",
         "  layout                     Toggle the workspace split axis",
+        "  tab toggle                 Toggle the focused split between tiles and tabs",
+        "  tab next|prev              Focus the next or previous window in the tab group",
         "  fullscreen                 Toggle Fullscreen Layout on the active workspace",
         "  float                      Float the focused window above the tiles, or tile it again",
         "  pin                        Float the focused window and show it on every workspace of its display, or unpin it",

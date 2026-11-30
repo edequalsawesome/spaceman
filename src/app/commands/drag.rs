@@ -355,17 +355,23 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         {
             return DropTarget::DisplayEdge(direction);
         }
-        if let Some(tile) = self
-            .navigation_tiles(outputs)
+        let source_tabs: std::collections::HashSet<_> = self
+            .workspaces
+            .engine(source)
+            .tab_windows(window)
             .into_iter()
-            .find(|tile| tile.window != *window && tile.frame.contains(point.0, point.1))
-        {
+            .collect();
+        if let Some(tile) = self.navigation_tiles(outputs).into_iter().find(|tile| {
+            tile.window != *window
+                && tile.frame.contains(point.0, point.1)
+                && !source_tabs.contains(&tile.window)
+        }) {
             return if tile.workspace != source {
                 DropTarget::OtherWorkspace(tile.workspace)
             } else {
                 DropTarget::LocalTile {
                     direction: drop_direction(point, tile.frame),
-                    target: tile.window,
+                    target: self.front_tab_or_window(source, tile.window),
                 }
             };
         }

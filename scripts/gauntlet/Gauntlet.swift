@@ -108,6 +108,12 @@ final class Gauntlet {
         }
     }
 
+    func recordAbort(_ error: Error) {
+        guard records.last?.scenario != scenario || records.last?.status != "fail" else { return }
+        let reason = String(describing: error)
+        record("scenario aborted", "fail", .now(), Outcome(expected: "scenario completes", measured: reason), reason)
+    }
+
     func skip(_ name: String, _ reason: String) {
         records.append(
             StepRecord(

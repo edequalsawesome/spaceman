@@ -16,7 +16,7 @@ fails after the old registrations are released, it pauses and reports `Hotkeys u
 | `Option+Shift+Tab` | Move the focused workspace to the next display (wrapping left-to-right) |
 | Option-backtick | Focus the next window on the workspace: tiles in stable order, then floating windows, wrapping |
 | Option-Shift-backtick | Focus the previous window in that same order |
-| `Option+H/J/K/L` | Focus the nearest tile left/down/up/right, including across displays (with `[labs] recent_focus`, the most recently focused of several bordering tiles) |
+| `Option+H/J/K/L` | Focus the nearest tile left/down/up/right, including across displays (with `[labs] recent_focus`, the most recently focused of several bordering tiles). Within a tabbed tile, left/right step through its tabs first. |
 | `Option+Shift+H/J/K/L` | Move the focused tile in that direction |
 | `Option+/` | Toggle the active workspace layout's root horizontal/vertical axis |
 | `Option+-` / `Option+=` | Shrink/grow the focused tile by 50 pixels at its immediate split |
@@ -68,6 +68,14 @@ both split and Fullscreen Layout); if focus is on another display, the first pre
 to the workspace and a second press cycles. A remembered window you have since minimized or hidden
 stays set aside, and focus goes to the workspace's remembered tile instead. Clicking an
 already-active workspace in the menu bar or HUD preserves current focus.
+
+**Tabbed containers.** Choose a split with at least two windows and no nested splits. For example,
+with an editor on the left and a browser above a terminal on the right, focus the browser and
+run `spaceman ctl tab toggle`.
+The browser and terminal then share the right tile while the editor stays put. The icon strip highlights the active window for three seconds after a focus or tab change.
+VoiceOver announces grouping and restoring the split. Left and right focus step through the tabs. At either end they look for a neighboring tile or display in that direction. Up and down use spatial navigation. To wrap within the group, use `spaceman ctl tab next`
+or `spaceman ctl tab prev`. Toggle the container again to return to the split. All three actions
+are available in Settings › Shortcuts and start without a key binding.
 
 Fullscreen Layout is a workspace mode: every tiled window receives the full display frame (less any
 `settings.gaps` edge padding, and centered at `settings.single_window_max_width` when set, and at
@@ -383,6 +391,9 @@ spaceman ctl focus prev
 spaceman ctl move-direction right
 spaceman ctl layout
 spaceman ctl fullscreen
+spaceman ctl tab toggle
+spaceman ctl tab next
+spaceman ctl tab prev
 spaceman ctl float
 spaceman ctl pin
 spaceman ctl resize shrink

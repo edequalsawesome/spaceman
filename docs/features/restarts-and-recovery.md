@@ -7,7 +7,7 @@ workspaces and layouts; when something looks wrong, find out what happened.
 
 ```ts
 Spaceman restarts, apps keep running                       // recover.resume
-└── workspace-state.json valid -> same workspaces, layouts, Fullscreen Layout, last focus
+└── workspace-state.json valid -> same workspaces, layouts (including tabbed containers), Fullscreen Layout, last focus
 
 Pause / auto-pause on built-in display / quit / update / macOS termination   // recover.restore-on-exit
 ├── Every parked window moved back to its original frame

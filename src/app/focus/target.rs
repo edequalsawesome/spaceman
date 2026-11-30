@@ -60,17 +60,35 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let managed = origin
             .and_then(|window| self.workspaces.workspace_of(window))
             .filter(|workspace| self.is_visible(*workspace, outputs));
-        match (origin, managed) {
-            (Some(focused), Some(workspace)) => self
-                .stacked_target(workspace, focused, direction)
-                .or_else(|| {
-                    self.spatial_target(focused, direction, outputs)
-                        .map(|(_, target)| target)
-                }),
+        let target = match (origin, managed) {
+            (Some(focused), Some(workspace)) => {
+                if let Some(member) = self.stacked_target(workspace, focused, direction) {
+                    return Some(member);
+                }
+                self.spatial_target(focused, direction, outputs)
+                    .map(|(_, target)| target)
+            }
             // Focus is on a floating window, dialog or popup, or nowhere: the
             // key brings it back onto the tiles instead of doing nothing.
             _ => self.rescue_target(origin, direction, outputs),
+        }?;
+        Some(match self.workspaces.workspace_of(&target) {
+            Some(workspace) => self.front_tab_or_window(workspace, target),
+            None => target,
+        })
+    }
+
+    /// Resolve a geometry hit on coincident tab frames to the last focused member.
+    pub(in crate::app) fn front_tab_or_window(
+        &self,
+        workspace: WorkspaceId,
+        window: crate::PhysicalWindowId,
+    ) -> crate::PhysicalWindowId {
+        if self.workspaces.deck(workspace).is_monocle() {
+            return window;
         }
+        let engine = self.workspaces.engine(workspace);
+        engine.front_tab(&window).unwrap_or(window)
     }
 
     fn rescue_target(
@@ -145,20 +163,22 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             })
     }
 
-    /// Fullscreen Layout tiles share one frame, so spatial navigation cannot
-    /// tell them apart. Left/up and right/down instead step backward and
-    /// forward through the stable tile order, without wrapping, so the ends of
-    /// the stack still lead to the adjacent display.
+    /// Step inside coincident windows before trying a spatial neighbor. Tab strips
+    /// are horizontal; fullscreen stacks accept either axis.
     fn stacked_target(
         &self,
         workspace: WorkspaceId,
         focused: &crate::PhysicalWindowId,
         direction: Direction,
     ) -> Option<crate::PhysicalWindowId> {
-        if !self.workspaces.deck(workspace).is_monocle() {
+        let engine = self.workspaces.engine(workspace);
+        let windows = if self.workspaces.deck(workspace).is_monocle() {
+            engine.bound_windows()
+        } else if matches!(direction, Direction::Left | Direction::Right) {
+            engine.tab_windows(focused)
+        } else {
             return None;
-        }
-        let windows = self.workspaces.engine(workspace).bound_windows();
+        };
         let index = windows.iter().position(|window| window == focused)?;
         let target = match direction {
             Direction::Left | Direction::Up => index.checked_sub(1)?,

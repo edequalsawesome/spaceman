@@ -25,19 +25,22 @@ extension Gauntlet {
         }
     }
 
-    /// Moves focus with `focus left`/`focus right` until `target` is focused everywhere.
+    /// Stable tile order reaches targets on either axis of a nested split.
     func focusTile(_ target: TestWindow) throws {
-        if focusProblem(target) == nil { return }
-        let order = ordered()
-        guard let goal = order.firstIndex(where: { $0.id == target.id }) else { return }
-        for _ in 0..<order.count + 1 {
-            let focused = agent.debug()?.focused
-            let current = order.firstIndex { $0.id == focused } ?? order.count
-            try ctl("focus", current > goal ? "left" : "right")
-            _ = wait(1.5) { agent.debug()?.focused != focused ? nil : "unchanged" }
-            if agent.debug()?.focused == target.id, wait(1, { focusProblem(target) }).problem == nil { return }
+        for _ in 0...windows.count {
+            if agent.debug()?.focused == target.id {
+                try require(wait { focusProblem(target) }.problem, expected: "target focused", measured: frames(windows))
+                return
+            }
+            let previous = agent.debug()?.focused
+            try ctl("focus", "next")
+            _ = wait(1.5) { agent.debug()?.focused != previous ? nil : "unchanged" }
+            if agent.debug()?.focused == target.id {
+                try require(wait { focusProblem(target) }.problem, expected: "target focused", measured: frames(windows))
+                return
+            }
         }
-        try require(focusProblem(target), expected: "\(target.label) focused", measured: frames(windows))
+        try require(focusProblem(target), expected: "target focused", measured: frames(windows))
     }
 
     func spawn(_ label: String) throws -> TestWindow {
@@ -74,14 +77,31 @@ extension Gauntlet {
         }
         try step("A and B open and tile the whole display") {
             _ = try spawn("A")
-            _ = try spawn("B")
+            let b = try spawn("B")
             let tiled = wait { tilingProblem(windows) }
             try require(tiled.problem, expected: "2 tiles covering \(display)", measured: frames(windows))
+            // The next Dwindle insertion must split B, even if launch focus initially lagged.
+            try focusTile(windows[0])
+            try ctl("focus", "next")
+            try require(wait { focusProblem(b) }.problem, expected: "B focused before C opens", measured: label(agent.debug()?.focused))
             return Outcome(expected: "2 tiles covering \(display)", measured: "\(Int(tiled.ms)) ms: \(frames(windows))")
         }
         try step("C opens and three tiles cover the display") {
             _ = try spawn("C")
-            let tiled = wait { tilingProblem(windows) }
+            // Regular test apps add Dock items during launch. Wait for stable physical
+            // frames before later scenarios use them as the exact restoration baseline.
+            var previous: [Rect?] = []
+            var stableSince = ProcessInfo.processInfo.systemUptime
+            let tiled = wait(10, interval: 0.1) {
+                let inventory = Native.windows()
+                let current = windows.map { inventory[$0.id]?.bounds }
+                let now = ProcessInfo.processInfo.systemUptime
+                if current != previous {
+                    previous = current
+                    stableSince = now
+                }
+                return now - stableSince < 2 ? "waiting for stable frames" : tilingProblem(windows)
+            }
             try require(tiled.problem, expected: "3 tiles covering \(display)", measured: frames(windows))
             return Outcome(expected: "3 tiles covering \(display)", measured: "\(Int(tiled.ms)) ms: \(frames(windows))")
         }
@@ -149,27 +169,20 @@ extension Gauntlet {
 
     func focus() throws {
         scenario = "focus"
-        let order = ordered()
-        try step("focus left reaches the leftmost tile") {
-            try focusTile(order[0])
-            return Outcome(expected: "\(order[0].label) focused, frontmost and in front", measured: "\(order[0].label) focused")
-        }
-        try step("focus right walks every tile with real macOS focus") {
-            var times: [String] = []
-            for window in order.dropFirst() {
-                try ctl("focus", "right")
-                let moved = wait { focusProblem(window) }
-                try require(moved.problem, expected: "\(window.label) focused", measured: times.joined(separator: " "))
-                times.append("\(window.label) \(Int(moved.ms)) ms")
+        guard let b = windows.first(where: { $0.label == "B" }), let first = b.native?.bounds,
+              let c = windows.first(where: { $0.label == "C" }), let second = c.native?.bounds
+        else { throw Problem("the sibling test windows must be visible") }
+        let horizontal = abs(first.x - second.x) > abs(first.y - second.y)
+        let forward = horizontal ? (first.x < second.x ? "right" : "left") : (first.y < second.y ? "down" : "up")
+        let reverse = horizontal ? (first.x < second.x ? "left" : "right") : (first.y < second.y ? "up" : "down")
+        try focusTile(b)
+        for (direction, target) in [(forward, c), (reverse, b)] {
+            try step("directional focus reaches the adjacent sibling") {
+                try ctl("focus", direction)
+                let moved = wait { focusProblem(target) }
+                try require(moved.problem, expected: target.label, measured: label(agent.debug()?.focused))
+                return Outcome(expected: target.label, measured: label(agent.debug()?.focused))
             }
-            return Outcome(expected: order.dropFirst().map(\.label).joined(separator: " → "), measured: times.joined(separator: ", "))
-        }
-        try step("focus left steps back one tile") {
-            let target = order[order.count - 2]
-            try ctl("focus", "left")
-            let moved = wait { focusProblem(target) }
-            try require(moved.problem, expected: "\(target.label) focused", measured: label(agent.debug()?.focused))
-            return Outcome(expected: "\(target.label) focused", measured: "\(target.label) in \(Int(moved.ms)) ms")
         }
         try step("repeat switch \(homeWorkspace) cycles focus within the workspace") {
             let from = agent.debug()?.focused

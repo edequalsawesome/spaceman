@@ -318,6 +318,9 @@ pub enum Command {
     MoveDirection(Direction),
     Layout,
     Fullscreen,
+    ToggleTabbed,
+    NextTab,
+    PreviousTab,
     Float,
     /// Pin the focused window on every workspace of its display, or unpin it.
     Pin,
@@ -328,7 +331,7 @@ pub enum Command {
     Retile,
 }
 
-pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
+pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|tab toggle|tab next|tab prev|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
 
 /// `[shortcuts]` as written.
 #[derive(Deserialize)]
@@ -553,6 +556,9 @@ pub fn parse_command(source: &str) -> Result<Option<Command>, String> {
         ["move-direction", direction] => Command::MoveDirection(direction.parse()?),
         ["layout"] => Command::Layout,
         ["fullscreen"] => Command::Fullscreen,
+        ["tab", "toggle"] => Command::ToggleTabbed,
+        ["tab", "next"] => Command::NextTab,
+        ["tab", "prev"] => Command::PreviousTab,
         ["float"] => Command::Float,
         ["pin"] => Command::Pin,
         ["resize", "shrink"] => Command::Resize(ResizeDirection::Shrink),
@@ -636,6 +642,9 @@ impl Command {
             Self::MoveDirection(direction) => format!("move window {direction}"),
             Self::Layout => "toggle layout".into(),
             Self::Fullscreen => "toggle fullscreen layout".into(),
+            Self::ToggleTabbed => "toggle tabbed container".into(),
+            Self::NextTab => "focus next tab".into(),
+            Self::PreviousTab => "focus previous tab".into(),
             Self::Float => "toggle floating window".into(),
             Self::Pin => "toggle pinned window".into(),
             Self::Resize(ResizeDirection::Shrink) => "shrink layout".into(),
@@ -759,6 +768,9 @@ mod tests {
             ("layout", Some(Command::Layout)),
             ("float", Some(Command::Float)),
             ("pin", Some(Command::Pin)),
+            ("tab toggle", Some(Command::ToggleTabbed)),
+            ("tab next", Some(Command::NextTab)),
+            ("tab prev", Some(Command::PreviousTab)),
             ("balance", Some(Command::Balance)),
             (
                 "resize width 1200",

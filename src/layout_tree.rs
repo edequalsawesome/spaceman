@@ -1,6 +1,7 @@
 mod fitting;
 mod retain;
 mod sizing;
+mod tabs;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +36,8 @@ enum Node {
     Leaf(SlotId),
     Split {
         axis: Axis,
+        #[serde(default, skip_serializing_if = "is_false")]
+        tabbed: bool,
         /// True when Dwindle picked this split's axis from the container's
         /// shape. Missing in state saved by earlier builds, which defaults to
         /// false so saved layouts keep their existing split directions.
@@ -55,6 +58,7 @@ impl LayoutTree {
         Self {
             root: Node::Split {
                 axis,
+                tabbed: false,
                 auto_axis: false,
                 children: slots
                     .into_iter()
@@ -74,6 +78,7 @@ impl LayoutTree {
         Self {
             root: Node::Split {
                 axis,
+                tabbed: false,
                 auto_axis: false,
                 children: slots
                     .into_iter()
@@ -142,6 +147,7 @@ impl LayoutTree {
             &mut self.root,
             Node::Split {
                 axis: fallback_axis,
+                tabbed: false,
                 auto_axis: false,
                 children: Vec::new(),
             },
@@ -266,6 +272,7 @@ impl LayoutTree {
         let Some(target) = target else {
             self.root = Node::Split {
                 axis: longer_axis(output),
+                tabbed: false,
                 auto_axis: true,
                 children: vec![Child {
                     weight: 1,
@@ -277,7 +284,7 @@ impl LayoutTree {
         // A user-arranged split, root (#507) or nested (#611), left holding
         // just this tile keeps its direction for the next tile; only
         // auto-chosen splits follow the shape.
-        if join_lone_manual_split(&mut self.root, target, slot) {
+        if join_dwindle_container(&mut self.root, target, slot) {
             return slot;
         }
         let frame = shown
@@ -316,6 +323,7 @@ impl LayoutTree {
                 let previous = std::mem::replace(root, Node::Leaf(slot));
                 *root = Node::Split {
                     axis,
+                    tabbed: false,
                     auto_axis: false,
                     children: vec![
                         Child {
@@ -344,6 +352,7 @@ const fn longer_axis(rect: Rect) -> Axis {
 fn tile_frame(node: &Node, target: SlotId, frame: Rect) -> Option<Rect> {
     match node {
         Node::Leaf(slot) => (*slot == target).then_some(frame),
+        Node::Split { tabbed: true, .. } => node.contains(target).then_some(frame),
         Node::Split { axis, children, .. } => {
             for (child, child_frame) in children
                 .iter()
@@ -363,6 +372,7 @@ fn split_leaf(node: &mut Node, target: SlotId, inserted: SlotId, axis: Axis) -> 
         Node::Leaf(existing) if *existing == target => {
             *node = Node::Split {
                 axis,
+                tabbed: false,
                 auto_axis: true,
                 children: vec![
                     Child {
@@ -384,10 +394,10 @@ fn split_leaf(node: &mut Node, target: SlotId, inserted: SlotId, axis: Axis) -> 
     }
 }
 
-/// Add `inserted` beside `target` when `target` is the only tile left in a
-/// user-arranged split, so the pair keeps that split's direction.
-fn join_lone_manual_split(node: &mut Node, target: SlotId, inserted: SlotId) -> bool {
+/// New windows join the focused tab group or reuse a one-window manual split.
+fn join_dwindle_container(node: &mut Node, target: SlotId, inserted: SlotId) -> bool {
     let Node::Split {
+        tabbed,
         auto_axis,
         children,
         ..
@@ -395,6 +405,9 @@ fn join_lone_manual_split(node: &mut Node, target: SlotId, inserted: SlotId) -> 
     else {
         return false;
     };
+    if *tabbed {
+        return insert_sibling(node, target, inserted);
+    }
     if !*auto_axis && children.len() == 1 && children[0].node == Node::Leaf(target) {
         children.push(Child {
             weight: children[0].weight,
@@ -404,7 +417,7 @@ fn join_lone_manual_split(node: &mut Node, target: SlotId, inserted: SlotId) -> 
     }
     children
         .iter_mut()
-        .any(|child| join_lone_manual_split(&mut child.node, target, inserted))
+        .any(|child| join_dwindle_container(&mut child.node, target, inserted))
 }
 
 /// Insert in the same container without changing its share of the parent.
@@ -434,7 +447,17 @@ fn validate_node(node: &Node, root: bool, leaves: &mut HashSet<SlotId>) -> Resul
                 return Err(format!("layout contains duplicate leaf {}", slot.0));
             }
         }
-        Node::Split { children, .. } => {
+        Node::Split {
+            tabbed, children, ..
+        } => {
+            if *tabbed
+                && (children.len() < 2
+                    || children
+                        .iter()
+                        .any(|child| !matches!(child.node, Node::Leaf(_))))
+            {
+                return Err("tabbed layout must contain at least two sibling leaves".into());
+            }
             if !root && children.is_empty() {
                 return Err("layout contains an empty nested split".into());
             }
@@ -467,6 +490,7 @@ fn split_pair(direction: Direction, moved: Node, anchor: Node) -> Node {
     };
     Node::Split {
         axis: direction_axis(direction),
+        tabbed: false,
         auto_axis: false,
         children: if matches!(direction, Direction::Left | Direction::Up) {
             vec![moved, anchor]
@@ -479,17 +503,22 @@ fn split_pair(direction: Direction, moved: Node, anchor: Node) -> Node {
 fn insert_relative(node: &mut Node, target: SlotId, moved: Node, direction: Direction) -> bool {
     let axis = direction_axis(direction);
     let before = matches!(direction, Direction::Left | Direction::Up);
+    // A tab group occupies one tile: dropping on its edge splits beside the
+    // entire group, even when the target window is one of its inactive tabs.
     match node {
-        Node::Leaf(existing) if *existing == target => {
-            let target = std::mem::replace(node, Node::Leaf(target));
-            *node = split_pair(direction, moved, target);
+        Node::Leaf(_) | Node::Split { tabbed: true, .. } => {
+            if !node.contains(target) {
+                return false;
+            }
+            let anchor = std::mem::replace(node, Node::Leaf(target));
+            *node = split_pair(direction, moved, anchor);
             true
         }
-        Node::Leaf(_) => false,
         Node::Split {
             axis: parent_axis,
             auto_axis,
             children,
+            ..
         } => {
             let Some(index) = children
                 .iter()
@@ -498,7 +527,10 @@ fn insert_relative(node: &mut Node, target: SlotId, moved: Node, direction: Dire
                 return false;
             };
             if *parent_axis == axis
-                && matches!(children[index].node, Node::Leaf(existing) if existing == target)
+                && matches!(
+                    children[index].node,
+                    Node::Leaf(_) | Node::Split { tabbed: true, .. }
+                )
             {
                 // Resize stores pixel-scale weights. A literal 1 here would
                 // collapse the inserted tile beside those larger siblings.
@@ -558,6 +590,15 @@ fn leaf_weight(node: &Node, slot: SlotId) -> Option<u32> {
 fn place(node: &Node, frame: Rect, placements: &mut Vec<(SlotId, Rect)>) {
     match node {
         Node::Leaf(slot) => placements.push((*slot, frame)),
+        Node::Split {
+            tabbed: true,
+            children,
+            ..
+        } => {
+            for child in children {
+                place(&child.node, frame, placements);
+            }
+        }
         Node::Split { axis, children, .. } => {
             for (child, child_frame) in children
                 .iter()

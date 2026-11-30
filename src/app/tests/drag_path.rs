@@ -609,3 +609,17 @@ fn edge_band_drop_while_temporarily_stacked_edits_saved_layout() {
     assert_eq!(rt.backend.frames[&windows[0]], rect(800, 0, 400, 800));
     assert_eq!(rt.backend.frames[&windows[1]], rect(1200, 0, 400, 800));
 }
+
+#[test]
+fn dropping_a_tab_inside_its_own_tile_preserves_the_group() {
+    let mut rt = setup(&[1, 2, 3]);
+    let ws = WorkspaceId::ONE;
+    let engine = rt.workspaces.engine_mut(ws);
+    assert!(engine.move_window_relative(&window(3), &window(2), Direction::Down));
+    assert!(engine.toggle_tabbed(&window(3)));
+    let original = engine.layout().clone();
+    for point in [(1920, 700), (1282, 700)] {
+        drag(&mut rt, 3, &[point], point);
+        assert_eq!(rt.workspaces.engine(ws).layout(), &original);
+    }
+}

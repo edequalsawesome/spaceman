@@ -304,12 +304,18 @@ pub fn scale_tile_in(
     gap: f32,
     min_side: f32,
 ) -> (f32, f32, f32, f32) {
-    let pw = preview.width.max(1) as f32;
-    let ph = preview.height.max(1) as f32;
-    (
-        inset + (rect.x as f32 / pw) * inner_w + gap,
-        inset + (rect.y as f32 / ph) * inner_h + gap,
-        ((rect.width as f32 / pw) * inner_w - gap * 2.0).max(min_side),
-        ((rect.height as f32 / ph) * inner_h - gap * 2.0).max(min_side),
-    )
+    let scale = |position, length, total: i32, available| {
+        let factor = available / total.max(1) as f32;
+        let extent: f32 = length as f32 * factor;
+        // A narrow cell still owns its entire hit target. Shrink its gap and
+        // minimum size together so neither can spill into the next cell.
+        let size = (extent - 2.0 * gap).max(min_side).min(extent);
+        (
+            inset + position as f32 * factor + (extent - size) / 2.0,
+            size,
+        )
+    };
+    let (x, width) = scale(rect.x, rect.width, preview.width, inner_w);
+    let (y, height) = scale(rect.y, rect.height, preview.height, inner_h);
+    (x, y, width, height)
 }

@@ -5,6 +5,7 @@ mod float;
 mod float_drop;
 mod gesture;
 mod sizing;
+mod tabs;
 #[cfg(test)]
 pub(super) use drag::{DISPLAY_EDGE_DROP_BAND, display_edge_bands, display_row_bands};
 pub(super) use gesture::GestureOverlay;
@@ -34,6 +35,8 @@ impl CommandOrigin {
             | WorkerAction::WorkspaceBackAndForth
             | WorkerAction::MoveWorkspaceToDisplay(_)
             | WorkerAction::CycleFocus
+            | WorkerAction::NextTab
+            | WorkerAction::PreviousTab
             | WorkerAction::CycleFocusPrevious
             | WorkerAction::Focus(_)
             | WorkerAction::MoveFocused(_)
@@ -185,10 +188,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .cloned()
             .collect::<Vec<_>>();
         if let Some(target) = crate::navigation::target(&local_tiles, &window, direction) {
+            let target = self.front_tab_or_window(workspace, target.window.clone());
             if !self
                 .workspaces
                 .engine_mut(workspace)
-                .swap_windows(&window, &target.window)
+                .swap_windows(&window, &target)
             {
                 return Ok(self.status(0, &outputs));
             }

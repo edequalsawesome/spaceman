@@ -29,6 +29,7 @@ impl MainThreadAgent {
             }
         }
         if macos::take_active_space_changed() {
+            tab_strip::show(None);
             // A desktop or fullscreen slide, or fingers that may be swiping
             // to another desktop (#513): a background cycle under way would
             // lay out both Spaces' windows together, so stop it, and retile

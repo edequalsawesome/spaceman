@@ -367,6 +367,8 @@ Commands:
 | `focus prev` | Focus the previous window in that same order |
 | `move-direction left\|down\|up\|right` | Move the focused tile in that direction |
 | `layout` | Toggle the active layout's root split axis |
+| `tab toggle` | Switch the focused container between split and tabbed layouts |
+| `tab next` / `tab prev` | Focus the next or previous window in the tabbed container |
 | `fullscreen` | Toggle Fullscreen Layout |
 | `float` | Float the focused window, or tile it again |
 | `pin` | Pin the focused window on every workspace of its display (floating it first), or unpin it |

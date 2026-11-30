@@ -32,6 +32,11 @@ Automatic tiling                                        // tile.auto
     ├── Ghostty -> ambiguous evidence also holds the slot for a bounded settle
     └── In a floating tab group -> the incoming tab, the one new window of the app where the outgoing tab was, takes its float (workspace, manual or automatic, pin), so the group stays floating where it was and parks with its workspace; caught mid-switch with the old tab still listed at that frame, it waits up to a second before it is adopted as a new window (#747); right after a desktop switch, a window of the same app at the float's frame on the arriving desktop neither takes the float nor waits for it (#769)
 
+Tabbed containers
+├── ctl tab toggle -> group the focused window’s split (at least two bound windows, no nested splits) or restore its layout
+├── ctl focus left / right -> step through tabs, then navigate out at the ends
+└── ctl tab next / prev -> cycle within that container while surrounding tiles stay in place
+
 Focus                                                   // tile.focus
 ├── Option+H/J/K/L / ctl focus <dir> -> nearest tile in that direction, crossing displays
 │   ├── [labs] recent_focus -> of several tiles bordering the focused one on that side, the most
@@ -106,6 +111,11 @@ pause, quit, or hotkey loss. A `spaceman ctl` command is admitted to the queue b
 so a full queue fails that command with `Input queue full; command was not queued` (#712).
 
 ## Existing Checks
+
+- `src/layout_tree/tests/tabs.rs` covers persisted groups, existing layout state, insertion,
+  closure, minimum sizes, and restoring split weights. In `src/app/tests/layout.rs`,
+  `nested_tab_commands_cycle_only_the_stack_and_restore_the_split` calls `cycle_tab` directly to check forward
+  and backward wraparound. It also verifies that grouping preserves the neighboring tile’s frame.
 
 - Unit, `src/app/tests/dispatch.rs`: `queued_input_cancels_only_background_work_in_flight`
   (retiles and drag previews yield to queued input; switches, restorations and the retile before

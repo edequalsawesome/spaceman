@@ -2,7 +2,7 @@
 import Foundation
 
 let usage = """
-    usage: gauntlet run --app Spaceman.app --out DIR [--only boot,switch,focus,reflow,float,scratchpad,crash]
+    usage: gauntlet run --app Spaceman.app --out DIR [--only boot,switch,focus,tabs,reflow,float,scratchpad,crash]
                         [--reflow-budget-ms N]
            gauntlet windows            window-server ground truth as JSON (titles never read)
            gauntlet window --label L --dir DIR --title T    one disposable test window (internal)
@@ -73,18 +73,18 @@ case "run":
 
     print("Spaceman gauntlet · Spaceman \(gauntlet.agent.version) · state \(gauntlet.agent.state.path)")
     let scenarios: [(String, () throws -> Void)] = [
-        ("switch", gauntlet.switching), ("focus", gauntlet.focus), ("reflow", gauntlet.reflow),
+        ("switch", gauntlet.switching), ("focus", gauntlet.focus), ("tabs", gauntlet.tabs), ("reflow", gauntlet.reflow),
         ("float", gauntlet.float), ("scratchpad", gauntlet.scratchpad), ("crash", gauntlet.crash),
     ]
     var aborted = false
-    do { try gauntlet.boot() } catch { aborted = true }
+    do { try gauntlet.boot() } catch { gauntlet.recordAbort(error); aborted = true }
     for (name, body) in scenarios where gauntlet.selected(name) {
         gauntlet.scenario = name
         if aborted {
             gauntlet.skip("all steps", "an earlier step failed")
             continue
         }
-        do { try body() } catch { aborted = true }
+        do { try body() } catch { gauntlet.recordAbort(error); aborted = true }
     }
     gauntlet.recovery()
     gauntlet.cleanup()

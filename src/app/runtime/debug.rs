@@ -2,6 +2,10 @@ use super::*;
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub(in crate::app) struct RuntimeDebug {
+    #[serde(skip)]
+    pub(in crate::app) observed_at: Instant,
+    #[serde(skip)]
+    pub(in crate::app) tab_strip: Option<(crate::Rect, Vec<i32>, usize, u32)>,
     frontmost: Option<AppInstanceId>,
     focused: Option<crate::PhysicalWindowId>,
     active_workspaces: Vec<WorkspaceId>,
@@ -61,6 +65,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     }
 
     pub(in crate::app) fn debug_state(&mut self, outputs: &macos::DisplayOutputs) -> RuntimeDebug {
+        let observed_at = Instant::now();
         let visible = self.visible_workspaces(outputs);
         let tiles = self.navigation_tiles_for(&visible);
         let focused = self.backend.focused_window();
@@ -85,7 +90,25 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 workspace,
             })
             .collect();
+        let tab_strip = origin.as_ref().and_then(|window| {
+            let tile = tiles.iter().find(|tile| &tile.window == window)?;
+            if self.workspaces.deck(tile.workspace).is_monocle() {
+                return None;
+            }
+            let members = self.workspaces.engine(tile.workspace).tab_windows(window);
+            let active = members.iter().position(|member| member == window)?;
+            (members.len() > 1).then(|| {
+                (
+                    tile.frame,
+                    members.iter().map(|member| member.app.pid).collect(),
+                    active,
+                    window.window_id,
+                )
+            })
+        });
         RuntimeDebug {
+            observed_at,
+            tab_strip,
             frontmost: self.backend.frontmost_application(),
             focused,
             active_workspaces: visible.iter().map(|resolved| resolved.workspace).collect(),
