@@ -3,7 +3,7 @@
     unsafe_code,
     reason = "Synchronous main-thread AppKit adapter with a borrowed PID slice"
 )]
-pub(super) fn show(strip: Option<&(crate::Rect, Vec<i32>, usize, u32)>) {
+pub(super) fn show(strip: Option<&super::TabStrip>) {
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {

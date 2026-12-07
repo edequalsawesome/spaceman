@@ -124,7 +124,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         arrangement: &Arrangement,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let observation = self
             .backend
             .snapshot(0, &outputs)
@@ -224,6 +224,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: Option<&macos::DisplayOutputs>,
         cancelled: &AtomicBool,
     ) -> WorkerResult {
+        self.abandon_gesture(outputs, cancelled);
         if let Some(outputs) = outputs {
             self.note_outputs(outputs);
         }
@@ -236,6 +237,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         let requested = self.parked.len();
         self.clear_scratchpad();
+        self.space_transition.departed_layouts.clear();
         let failed = self.restore_all();
         self.journal_restore("undo arrangement", requested, failed);
         let mut windows: Vec<_> = originals.into_iter().collect();

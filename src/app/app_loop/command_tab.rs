@@ -232,6 +232,9 @@ impl MainThreadAgent {
             self.command_tab.lab = on;
             self.command_tab.suspended = false;
             self.command_tab.failed = false;
+            if on {
+                self.events.invalidate();
+            }
             self.sync_command_tab();
         }
     }
@@ -250,7 +253,16 @@ impl MainThreadAgent {
     }
 
     /// Carbon delivered `⌘Tab` or `⌘⇧Tab`.
+    pub(super) const fn command_tab_lab_enabled(&self) -> bool {
+        self.command_tab.lab
+    }
+
+    pub(super) fn command_tab_open(&self) -> bool {
+        self.command_tab.switcher.is_open()
+    }
+
     pub(super) fn command_tab_pressed(&mut self, backward: bool) {
+        self.cancel_active_scrub();
         if self
             .command_tab
             .armed
@@ -337,7 +349,7 @@ impl MainThreadAgent {
         }
     }
 
-    fn cancel_switcher(&mut self) {
+    pub(super) fn cancel_switcher(&mut self) {
         let outcome = self.command_tab.switcher.cancel();
         self.switcher_outcome(outcome);
     }
@@ -349,10 +361,15 @@ impl MainThreadAgent {
         }
         if outcome.changed {
             self.publish_switcher_state();
+            self.sync_focus_cues();
         }
         match outcome.command {
             Some(SwitcherCommand::Switch { workspace, target }) => {
-                self.switcher_worker_action(WorkerAction::SwitchTarget { workspace, target });
+                self.switcher_worker_action(WorkerAction::SwitchTarget {
+                    workspace,
+                    target,
+                    from_control: false,
+                });
             }
             Some(SwitcherCommand::Bring {
                 workspace,
@@ -458,11 +475,13 @@ mod tests {
             id: "display".into(),
             visible: WorkspaceId::new(visible).ok(),
             portrait: false,
+            order: Vec::new(),
             workspaces: listed
                 .iter()
                 .map(|&number| UiSwitcherWorkspace {
                     workspace: WorkspaceId::new(number).unwrap(),
                     fullscreen: false,
+                    front_tile: None,
                     tiles: Vec::new(),
                     floating: Vec::new(),
                     rank: None,
@@ -521,9 +540,11 @@ mod tests {
                 id: "display".into(),
                 visible: WorkspaceId::new(1).ok(),
                 portrait: false,
+                order: Vec::new(),
                 workspaces: vec![UiSwitcherWorkspace {
                     workspace: WorkspaceId::ONE,
                     fullscreen: false,
+                    front_tile: None,
                     tiles: Vec::new(),
                     floating,
                     rank: None,

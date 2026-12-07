@@ -692,6 +692,9 @@ fn failed_layout_edits_restore_the_tree_before_any_native_write() {
     let grouped = rt.workspaces.state();
     let calls = rt.backend.calls.len();
     rt.backend.fail_persist_workspace = true;
+    assert!(rt.toggle_tabbed(outputs(), &cancelled).is_err());
+    assert_eq!(rt.workspaces.state(), grouped);
+    assert_eq!(rt.backend.calls.len(), calls);
     assert!(rt.flatten_layout(outputs(), &cancelled).is_err());
     assert_eq!(rt.workspaces.state(), grouped);
     assert_eq!(rt.backend.calls.len(), calls);

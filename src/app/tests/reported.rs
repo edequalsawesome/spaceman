@@ -1,11 +1,15 @@
 //! Regression tests for reported issues, one file per report.
 
+mod activation_space_change;
 mod app_moves_tile_once;
 mod back_and_forth_fast_shortcuts;
 mod back_and_forth_pinned_focus;
 mod back_and_forth_stale_report;
 mod back_and_forth_visible_sibling;
+mod chrome_extension_popup;
 mod close_all_frontmost;
+mod closed_aux_window_sibling;
+mod closed_resident_float;
 mod config_removed_named;
 mod config_same_display_alias;
 mod cycle_pinned_focus;
@@ -21,6 +25,7 @@ mod fullscreen_frame_move;
 mod fullscreen_near_return_drag;
 mod held_swap_numbered_move;
 mod hud_rows_after_move;
+mod little_browser_popup;
 mod minimize_focused_tile_sibling;
 mod missing_drop_sample;
 mod move_app_tab_switch;
@@ -57,11 +62,13 @@ mod right_button_blocks_warp;
 mod rollback_stalled_restore;
 mod route_after_manual_float;
 mod route_after_rule_float;
+mod route_all_capped_reopen;
 mod route_all_native_tab;
 mod route_float_gap;
 mod route_menu_strip;
 mod scratchpad_mark_pin;
 mod sleep_keeps_inaccessible_tile;
+mod space_return_layout;
 mod step_dragged_pin;
 mod tall_float_round_trip;
 mod unhide_multi_window_app;

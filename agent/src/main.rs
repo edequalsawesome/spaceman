@@ -9,13 +9,17 @@ static ALLOCATOR: procwatch::alloc::Counting = procwatch::alloc::Counting::syste
 mod activity;
 mod apps;
 mod controls;
+mod deep_link;
 #[cfg(test)]
 mod design_tokens;
+mod drag_overlay;
+mod focus_overlay;
 #[cfg(target_os = "macos")]
 mod host;
 mod hud;
 mod map;
 mod onboarding;
+mod overlay;
 mod panes;
 mod playground;
 mod rules;
@@ -49,6 +53,8 @@ pub enum Menu {
     Rule(usize, PointerPress),
     /// A built-in float's choices, by its place in `spaceman::defaults::FLOATING_BUNDLES`.
     Default(usize),
+    /// Pick an app to launch when switching to this workspace.
+    Launch(spaceman::WorkspaceId),
 }
 
 pub struct Ui {
@@ -62,6 +68,8 @@ pub struct Ui {
     window: Option<rune::AppHandle<Ui>>,
     hud_driver: Option<hud::HudDriver>,
     window_overlay: Option<window_overlay::WindowOverlayDriver>,
+    drag_overlay: Option<drag_overlay::DragOverlayDriver>,
+    focus_overlay: Option<focus_overlay::FocusOverlayDriver>,
     switcher_driver: Option<switcher::SwitcherDriver>,
     pub hud_preview: Option<hud::HudPreview>,
     /// The window overlay's Playground stage.
@@ -69,6 +77,7 @@ pub struct Ui {
     /// The Desk Switcher's Playground stage.
     pub switcher_preview: Option<switcher::SwitcherPreview>,
     frame_remembered: bool,
+    undo_seq: u64,
     pub tour: Option<onboarding::Tour>,
     pub drag: Option<map::Drag>,
     pub menu: Option<Menu>,
@@ -119,11 +128,14 @@ impl Ui {
             window: None,
             hud_driver: None,
             window_overlay: None,
+            drag_overlay: None,
+            focus_overlay: None,
             switcher_driver: None,
             hud_preview: None,
             overlay_preview: None,
             switcher_preview: None,
             frame_remembered: false,
+            undo_seq: 0,
             tour: None,
             drag: None,
             menu: None,
@@ -149,11 +161,13 @@ impl Ui {
     fn load_live(
         doc: Doc,
         bridge: UiBridge,
+        shared_apps: apps::SharedCatalog,
         initial_tour: Option<onboarding::Step>,
         accessibility: bool,
         initial_target: Option<spaceman::deep_link::OpenTarget>,
     ) -> Ui {
         let mut ui = Ui::new(doc, Some(bridge));
+        ui.apps = apps::Catalog::with_shared(shared_apps);
         ui.look_up_apps();
         if let Some(step) = initial_tour {
             ui.tour = Some(onboarding::Tour::from_launch(step, accessibility, &mut ui));
@@ -177,16 +191,32 @@ impl Ui {
     }
 
     pub fn start_tour(&mut self) {
-        self.sheet = None;
-        self.menu = None;
-        self.drag = None;
+        (self.sheet, self.menu, self.drag) = (None, None, None);
         self.flush_pending_reload();
-        // Re-running setup from Settings replaces a first-run tour, and that
-        // tour's hold on automatic tiling ends with it.
         if self.tour.as_ref().is_some_and(|tour| !tour.flow.manual()) {
-            onboarding::dismiss(self);
+            onboarding::sync_now(self);
+        } else if !self.fixture && spaceman::config::paused_after_skip() {
+            self.tour = Some(onboarding::Tour::resume_arrange(self));
+            onboarding::sync_now(self);
+        } else {
+            self.tour = Some(onboarding::Tour::manual(self));
         }
-        self.tour = Some(onboarding::Tour::manual(self));
+    }
+
+    /// Opens the Arrange preview board when resuming from a post-skip pause, keeping any
+    /// already-open non-manual Arrange preview intact so tile edits are preserved.
+    pub fn open_arrange_preview(&mut self) {
+        (self.sheet, self.menu, self.drag) = (None, None, None);
+        (self.hud_preview, self.overlay_preview) = (None, None);
+        self.switcher_preview = None;
+        self.flush_pending_reload();
+        let keep_existing = self.tour.as_ref().is_some_and(|tour| {
+            !tour.flow.manual() && tour.flow.step() == onboarding::Step::Arrange
+        });
+        if !keep_existing {
+            self.tour = Some(onboarding::Tour::resume_arrange(self));
+            onboarding::sync_now(self);
+        }
     }
 
     /// A pane change the user asked for (a sidebar click, a `⌘` digit, a link to another pane).
@@ -214,57 +244,9 @@ impl Ui {
             // And the running built-in floats.
             self.default_floats_at = None;
         }
-    }
-
-    /// Opens Settings onto a validated `spaceman://` deep-link target.
-    ///
-    /// Security invariant: only changes UI pane selection and highlight state;
-    /// never mutates `self.doc` or enables any setting/Lab.
-    pub fn open_target(&mut self, target: spaceman::deep_link::OpenTarget) {
-        onboarding::dismiss(self);
-        self.hud_preview = None;
-        self.overlay_preview = None;
-        self.switcher_preview = None;
-        let pane = match target.pane {
-            Some(deep_pane) => match Pane::from_deep_link(deep_pane) {
-                Some(pane) if pane.visible(self.doc.labs()) => pane,
-                Some(pane) => {
-                    let line = format!(
-                        "spaceman: deep link pane '{}' is behind an off [labs] switch; opening General\n",
-                        pane.key()
-                    );
-                    drop(std::io::Write::write_all(
-                        &mut std::io::stderr().lock(),
-                        line.as_bytes(),
-                    ));
-                    Pane::General
-                }
-                None => {
-                    let line = format!(
-                        "spaceman: deep link pane '{}' is not registered in this build; opening General\n",
-                        deep_pane.as_str()
-                    );
-                    drop(std::io::Write::write_all(
-                        &mut std::io::stderr().lock(),
-                        line.as_bytes(),
-                    ));
-                    Pane::General
-                }
-            },
-            None => {
-                if let Some(note) = &target.diagnostic {
-                    let line = format!("spaceman: deep link: {note}\n");
-                    drop(std::io::Write::write_all(
-                        &mut std::io::stderr().lock(),
-                        line.as_bytes(),
-                    ));
-                }
-                Pane::General
-            }
-        };
-        self.select_pane(pane);
-        self.highlight_lab = target.highlight_lab;
-        self.highlight_feature = target.highlight_feature;
+        if pane == Pane::Activity {
+            self.activity.prepare_open(self.fixture);
+        }
     }
 
     /// Releases the first-run setup tour's hold on automatic tiling.
@@ -288,8 +270,10 @@ impl Ui {
     }
 
     /// Pauses tiling and puts every window back where it was before the arrangement.
-    pub fn undo_arrangement(&self) {
+    pub fn undo_arrangement(&mut self) -> u64 {
+        self.undo_seq = self.undo_seq.wrapping_add(1);
         self.send_action(UiAction::UndoArrangement);
+        self.undo_seq
     }
 
     /// Restores every window, then quits Spaceman.
@@ -297,7 +281,7 @@ impl Ui {
         self.send_action(UiAction::Quit);
     }
 
-    fn send_action(&self, action: UiAction) {
+    pub(crate) fn send_action(&self, action: UiAction) {
         if !self.fixture
             && let Some(bridge) = &self.bridge
         {
@@ -323,6 +307,10 @@ impl Ui {
 
     pub fn toggle_launch_at_login(&self) {
         self.send_action(UiAction::ToggleLaunchAtLogin);
+    }
+
+    pub fn set_launch_at_login(&self, enabled: bool) {
+        self.send_action(UiAction::SetLaunchAtLogin(enabled));
     }
 
     pub fn check_for_updates(&self) {
@@ -405,6 +393,11 @@ impl Ui {
         for rule in self.doc.rules() {
             if let Some(bundle_id) = &rule.bundle_id {
                 self.apps.get(bundle_id);
+            }
+        }
+        for workspace in spaceman::WorkspaceId::all() {
+            if let Some(bundle_id) = self.doc.launch(workspace) {
+                self.apps.get(&bundle_id);
             }
         }
         for bundle_id in &self.default_floats {
@@ -521,7 +514,8 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
         return changed;
     };
     let news = bridge.take_news();
-    if let Some(snapshot) = news.snapshot {
+    if let Some(mut snapshot) = news.snapshot {
+        onboarding::filter_agent_snapshot(ui, &mut snapshot);
         if let Some(driver) = &ui.hud_driver {
             driver.set_enabled(snapshot.hud);
         }
@@ -531,9 +525,7 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
             changed |= onboarding::poll(ui, tx);
         }
     }
-    if let Some(switcher_state) = news.switcher
-        && let Some(driver) = &ui.switcher_driver
-    {
+    if let (Some(switcher_state), Some(driver)) = (news.switcher, &ui.switcher_driver) {
         if switcher_state.open
             && let Some(hud) = &ui.hud_driver
         {
@@ -545,6 +537,12 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
         .switcher_driver
         .as_ref()
         .is_some_and(switcher::SwitcherDriver::is_open);
+    if !switcher_open
+        && let Some(hud_scrub) = news.hud_scrub
+        && let Some(driver) = &ui.hud_driver
+    {
+        driver.scrub(hud_scrub);
+    }
     if !switcher_open
         && let Some(hud_event) = news.hud
         && let Some(driver) = &ui.hud_driver
@@ -560,6 +558,16 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
         && let Some(driver) = &ui.window_overlay
     {
         driver.apply(overlay);
+    }
+    if let Some(drag_outline) = news.drag_outline
+        && let Some(driver) = &ui.drag_overlay
+    {
+        driver.apply(drag_outline);
+    }
+    if let Some(focus_cues) = news.focus_cues
+        && let Some(driver) = &ui.focus_overlay
+    {
+        driver.apply(focus_cues);
     }
     if let Some(inventory) = news.inventory {
         changed |= onboarding::inventory(ui, inventory);
@@ -617,8 +625,8 @@ fn on_close(ui: &mut Ui, _tx: &mut Tx) {
     ui.menu = None;
     ui.sheet = None;
     ui.flush_pending_reload();
-    // Closing the setup window dismisses the tour. A first-run tour that never reached
-    // Arrange & start leaves the windows where they are, paused (`onboarding::finish`).
+    // Closing the setup window dismisses the tour. A first-run tour closed before
+    // Arrange & start or Skip leaves the windows where they are, paused (`onboarding::finish`).
     onboarding::dismiss(ui);
     if let Some(window) = &ui.window {
         window.set_dock_icon(false);
@@ -631,26 +639,6 @@ fn on_reopen(ui: &mut Ui, _has_visible_windows: bool, _tx: &mut Tx) -> bool {
         host::bring_window_forward(window);
     }
     true
-}
-
-#[cfg(target_os = "macos")]
-fn on_open_url(ui: &mut Ui, link: &str, tx: &mut Tx) {
-    match spaceman::deep_link::parse_url(link) {
-        Ok(parsed) => {
-            tx.instant();
-            ui.open_target(parsed.resolve());
-            if let Some(window) = &ui.window {
-                host::bring_window_forward(window);
-            }
-        }
-        Err(error) => {
-            let line = format!("spaceman: ignored deep link ({error})\n");
-            drop(std::io::Write::write_all(
-                &mut std::io::stderr().lock(),
-                line.as_bytes(),
-            ));
-        }
-    }
 }
 
 fn spec() -> AppSpec<Ui> {
@@ -715,16 +703,29 @@ pub(crate) fn live_app(
     let initial_style = doc.hud_style();
     let initial_position = doc.hud_position();
     let initial_command_tab = doc.labs().command_tab;
+    let shared_apps = apps::SharedCatalog::default();
+    let ui_apps = shared_apps.clone();
     let hud_bridge = bridge.clone();
     let mut app = base_app()
-        .init(move || Ui::load_live(doc, bridge, initial_tour, accessibility, initial_target))
+        .init(move || {
+            Ui::load_live(
+                doc,
+                bridge,
+                ui_apps,
+                initial_tour,
+                accessibility,
+                initial_target,
+            )
+        })
         .on_reopen(on_reopen)
-        .on_open_url(on_open_url);
+        .on_open_url(deep_link::on_open_url);
     let overlay_bridge = hud_bridge.clone();
     let send: window_overlay::CommandSink = Arc::new(move |command| {
         overlay_bridge.send(UiAction::WindowOverlay(command));
     });
-    let overlay = window_overlay::install(&mut app, &send);
+    let overlay = window_overlay::install(&mut app, &send, shared_apps.clone());
+    let drag_overlay = drag_overlay::install(&mut app);
+    let focus_overlay = focus_overlay::install(&mut app);
     let switcher_bridge = hud_bridge.clone();
     let switcher_send: switcher::CommandSink = Arc::new(move |action| match action {
         switcher::SwitcherAction::Hover(selection) => {
@@ -733,11 +734,19 @@ pub(crate) fn live_app(
         switcher::SwitcherAction::Commit(selection) => {
             switcher_bridge.send(UiAction::SwitcherCommit(selection));
         }
+        switcher::SwitcherAction::Cancel => {
+            switcher_bridge.send(UiAction::SwitcherCancel);
+        }
         switcher::SwitcherAction::Drop(drop) => {
             switcher_bridge.send(UiAction::SwitcherDrop(drop));
         }
     });
-    let switcher_driver = switcher::install(&mut app, initial_command_tab, &switcher_send);
+    let switcher_driver = switcher::install(
+        &mut app,
+        initial_command_tab,
+        &switcher_send,
+        shared_apps.clone(),
+    );
     let hud_sink = Arc::new(hud::LiveHudSink::new(hud_bridge, app.handle()));
     let hud_driver = hud::install(
         &mut app,
@@ -745,10 +754,13 @@ pub(crate) fn live_app(
         initial_style,
         initial_position,
         hud_sink,
+        shared_apps,
     );
     app.handle().update_if(move |ui, _| {
         ui.hud_driver = Some(hud_driver);
         ui.window_overlay = Some(overlay);
+        ui.drag_overlay = Some(drag_overlay);
+        ui.focus_overlay = Some(focus_overlay);
         ui.switcher_driver = Some(switcher_driver);
         false
     });
@@ -842,8 +854,8 @@ mod tests {
         ui.open_target(lab);
         // Settings › Labs opens with the slug kept for its row's highlight.
         assert_eq!(ui.pane, Pane::Labs);
-        assert_eq!(ui.highlight_lab.as_deref(), Some("scrolling-strip"));
-        assert_eq!(ui.highlight_feature.as_deref(), Some("scrolling-strip"));
+        assert_eq!(ui.highlight_lab.as_deref(), Some("swipe-scrub"));
+        assert_eq!(ui.highlight_feature.as_deref(), Some("swipe-scrub"));
 
         for (url, expected_feature) in [
             ("spaceman://settings/layout", None),
@@ -929,10 +941,10 @@ mod tests {
     fn a_labs_switch_turns_on_and_off_without_touching_the_others() {
         use spaceman::config::LabFeature;
         let mut ui = playground::blank_fixture();
-        ui.edit(|doc| doc.set_lab(LabFeature::PhysicalDisplays, true));
-        assert!(ui.doc.labs().physical_displays);
+        ui.edit(|doc| doc.set_lab(LabFeature::WindowOverlay, true));
+        assert!(ui.doc.labs().window_overlay);
         assert!(!ui.doc.labs().activity && !ui.doc.labs().scratchpad);
-        ui.edit(|doc| doc.set_lab(LabFeature::PhysicalDisplays, false));
-        assert!(!ui.doc.labs().physical_displays);
+        ui.edit(|doc| doc.set_lab(LabFeature::WindowOverlay, false));
+        assert!(!ui.doc.labs().window_overlay);
     }
 }

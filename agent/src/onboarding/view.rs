@@ -1,9 +1,8 @@
 //! The four-step Rune setup tour view: Welcome, Accessibility, Your workspaces, and Try it.
 
-use rune::{
-    Color, El, Shadow, Spring, SpringPair, TextStyle, Transition, Tx, col, el, icon, row, text,
-};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, glyphs};
+use rune::{Color, El, Shadow, Spring, SpringPair, TextStyle, Transition, Tx, col, el, row, text};
+use rune_kit::{Checkbox, ControlSize, IconButton, IconButtonVariant};
+use spaceman::app::UiLaunchAtLogin;
 
 use super::{
     Input, Step, arrange, arrange::Board, conflicts::Conflict, flow::View, input, resolve, stage,
@@ -35,6 +34,7 @@ pub fn overlay(ui: &Ui, p: Paint, still: bool) -> Option<El> {
         Step::Arrange => workspaces(
             ui,
             p,
+            &view,
             &tour.board,
             &tour.conflicts,
             tour.undo_notice.as_deref(),
@@ -131,45 +131,14 @@ fn primary_label(view: &View, nothing_to_arrange: bool) -> (&'static str, bool) 
 fn footer(p: Paint, view: &View, nothing_to_arrange: bool, width: f32) -> El {
     let (label, forward) = primary_label(view, nothing_to_arrange);
     let enabled = view.step != Step::Setup || view.ready;
-    // In light mode a dimmed Contrast button either stays a heavy grey pill or loses its white
-    // label; a disabled Neutral button reads unmistakably disabled while keeping the label crisp.
-    let variant = if enabled || p.k.dark {
-        ButtonVariant::Contrast
-    } else {
-        ButtonVariant::Neutral
-    };
-    let mut btn = Button::new(label)
-        .variant(variant)
-        .control_size(ControlSize::Large);
-    if forward {
-        btn = btn.label_with(move |font, ink| {
-            row()
-                .gap(6.0)
-                .center_y()
-                .child(text(label).key("label").font(font).color(ink))
-                .child(icon(&glyphs::ARROW_RIGHT, 16.0).key("arrow").color(ink))
-        });
-    }
-    let primary = if enabled {
-        btn.on_press_tx(|ui: &mut Ui, tx: &mut Tx| advance(ui, Input::Continue, tx))
-            .build(p.k)
-            .px(12.0)
-            .radius(p.k.radius.md)
-            .key("tour-continue")
-            .default_button()
-    } else {
-        let disabled = btn
-            .disabled(true)
-            .build(p.k)
-            .px(12.0)
-            .radius(p.k.radius.md)
-            .key("tour-continue");
-        if p.k.dark {
-            disabled.opacity(0.3)
-        } else {
-            disabled
-        }
-    };
+    let primary = controls::forward_button_enabled(
+        p,
+        "tour-continue",
+        label,
+        forward,
+        enabled,
+        |ui: &mut Ui, tx: &mut Tx| advance(ui, Input::Continue, tx),
+    );
     let start = match view.step {
         Step::TryIt => Some(controls::quiet_button(
             p,
@@ -187,10 +156,15 @@ fn footer(p: Paint, view: &View, nothing_to_arrange: bool, width: f32) -> El {
         _ => None,
     };
     let skip = (view.step == Step::Arrange).then(|| {
+        let help = if !view.tiling && !view.manual {
+            "Start tiling without moving windows across workspaces"
+        } else {
+            "Leave every window where it is"
+        };
         controls::button(p, "tour-skip", "Skip", ButtonKind::Secondary, |ui, tx| {
             advance(ui, Input::Skip, tx);
         })
-        .help("Leave every window where it is")
+        .help(help)
     });
     row()
         .key("tour-footer")
@@ -408,16 +382,39 @@ fn setup(p: Paint, view: &View, conflicts: &[Conflict]) -> El {
         )
 }
 
+pub(super) fn launch_at_login_checkbox(
+    ui: &Ui,
+    p: Paint,
+    checked: bool,
+    key: &str,
+    on_toggle: impl Fn(&mut Ui, &mut Tx) + 'static,
+) -> El {
+    let mut login = Checkbox::new(checked).label("Launch at login");
+    match ui.agent.as_ref().map(|agent| &agent.launch_at_login) {
+        Some(UiLaunchAtLogin::NeedsApproval) if checked => {
+            login =
+                login.description("Approve Spaceman in System Settings › General › Login Items.");
+        }
+        Some(UiLaunchAtLogin::Failed(error)) => login = login.description(error.clone()),
+        _ => {}
+    }
+    login.on_toggle_tx(on_toggle).build(p.k).key(key)
+}
+
 fn workspaces(
     ui: &Ui,
     p: Paint,
+    view: &View,
     board: &Board,
     conflicts: &[Conflict],
     undo_notice: Option<&str>,
 ) -> El {
+    let login = launch_at_login_checkbox(ui, p, view.launch_at_login, "arrange-login", |ui, _| {
+        input(ui, Input::ToggleLaunchAtLogin)
+    });
     col()
         .key("workspaces")
-        .gap(20.0)
+        .gap(16.0)
         .center()
         .child(title_block(p, "Your workspaces", None))
         .child(arrange::view(ui, p, board))
@@ -429,4 +426,5 @@ fn workspaces(
                 .align(rune::Align::Center)
         }))
         .children(conflict_card(p, conflicts).map(|card| card.w(WIDTH)))
+        .child(login)
 }

@@ -1,3 +1,4 @@
+use crate::geometry::union_rect;
 use std::{fmt, str::FromStr};
 
 use crate::{PhysicalWindowId, Rect, WorkspaceId};
@@ -239,6 +240,34 @@ pub fn rescue_from_display(
         })
 }
 
+/// Like [`rescue_from_display`], but strictly in `direction` without wrapping or
+/// rescuing backward when nothing lies ahead (used so empty-display candidates
+/// can be reached directionally without hijacking rescue fallbacks).
+#[must_use]
+pub fn directional_from_display(
+    tiles: &[NavigationTile],
+    from: Rect,
+    from_display: Option<Rect>,
+    exclude_workspace: Option<WorkspaceId>,
+    direction: Direction,
+) -> Option<&NavigationTile> {
+    let home_workspace = exclude_workspace.or_else(|| workspace_containing_center(tiles, from));
+    if exclude_workspace.is_none()
+        && let Some(workspace) = home_workspace
+        && let Some(local) = neighbor(
+            tiles.iter().filter(|tile| tile.workspace == workspace),
+            from,
+            direction,
+        )
+    {
+        return Some(local);
+    }
+    let origin_bounds = from_display
+        .or_else(|| home_workspace.and_then(|workspace| workspace_bounds(tiles, workspace)))
+        .unwrap_or(from);
+    cross_workspace_neighbor(tiles, from, origin_bounds, home_workspace, direction)
+}
+
 fn cross_workspace_neighbor(
     tiles: &[NavigationTile],
     from_tile: Rect,
@@ -255,7 +284,7 @@ fn cross_workspace_neighbor(
             .iter_mut()
             .find(|(workspace, _)| *workspace == tile.workspace)
         {
-            *bounds = union_rect(*bounds, tile.workspace_area());
+            *bounds = crate::geometry::union_rect(*bounds, tile.workspace_area());
         } else {
             workspaces.push((tile.workspace, tile.workspace_area()));
         }
@@ -287,7 +316,7 @@ fn workspace_containing_center(tiles: &[NavigationTile], frame: Rect) -> Option<
             .iter_mut()
             .find(|(workspace, _)| *workspace == tile.workspace)
         {
-            *bounds = union_rect(*bounds, tile.workspace_area());
+            *bounds = crate::geometry::union_rect(*bounds, tile.workspace_area());
         } else {
             workspaces.push((tile.workspace, tile.workspace_area()));
         }
@@ -296,17 +325,6 @@ fn workspace_containing_center(tiles: &[NavigationTile], frame: Rect) -> Option<
         .into_iter()
         .find(|(_, bounds)| bounds.contains_center(frame))
         .map(|(workspace, _)| workspace)
-}
-
-fn union_rect(left: Rect, right: Rect) -> Rect {
-    let x = left.x.min(right.x);
-    let y = left.y.min(right.y);
-    Rect {
-        x,
-        y,
-        width: (left.x + left.width).max(right.x + right.width) - x,
-        height: (left.y + left.height).max(right.y + right.height) - y,
-    }
 }
 
 fn neighbor<'a>(

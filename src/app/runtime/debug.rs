@@ -2,10 +2,9 @@ use super::*;
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub(in crate::app) struct RuntimeDebug {
+    #[cfg(test)]
     #[serde(skip)]
-    pub(in crate::app) observed_at: Instant,
-    #[serde(skip)]
-    pub(in crate::app) tab_strip: Option<(crate::Rect, Vec<i32>, usize, u32)>,
+    pub(in crate::app) tab_strip: Option<TabStrip>,
     frontmost: Option<AppInstanceId>,
     focused: Option<crate::PhysicalWindowId>,
     active_workspaces: Vec<WorkspaceId>,
@@ -16,13 +15,6 @@ pub(in crate::app) struct RuntimeDebug {
     /// repeatedly reject parking positions.
     parking_exempt: Vec<crate::PhysicalWindowId>,
     targets: DebugTargets,
-}
-
-impl RuntimeDebug {
-    /// The focused window Accessibility reported as this was built.
-    pub(in crate::app) const fn focused(&self) -> Option<&crate::PhysicalWindowId> {
-        self.focused.as_ref()
-    }
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -53,19 +45,13 @@ struct DebugTargets {
 }
 
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
-    /// The result of a restore, carrying the debug state it leaves behind on
-    /// the last known displays.
-    pub(in crate::app) fn restored(&mut self, failed: usize) -> WorkerResult {
-        let debug = self
-            .displays
-            .known_outputs()
-            .cloned()
-            .map(|outputs| Box::new(self.debug_state(&outputs)));
-        WorkerResult::Restored { failed, debug }
+    /// The result of a restore. `spaceman ctl debug` requests live debug state
+    /// on demand via `WorkerCommand::Debug`.
+    pub(in crate::app) const fn restored(&self, failed: usize) -> WorkerResult {
+        WorkerResult::Restored { failed }
     }
 
     pub(in crate::app) fn debug_state(&mut self, outputs: &macos::DisplayOutputs) -> RuntimeDebug {
-        let observed_at = Instant::now();
         let visible = self.visible_workspaces(outputs);
         let tiles = self.navigation_tiles_for(&visible);
         let focused = self.backend.focused_window();
@@ -90,24 +76,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 workspace,
             })
             .collect();
-        let tab_strip = origin.as_ref().and_then(|window| {
-            let tile = tiles.iter().find(|tile| &tile.window == window)?;
-            if self.workspaces.deck(tile.workspace).is_monocle() {
-                return None;
-            }
-            let members = self.workspaces.engine(tile.workspace).tab_windows(window);
-            let active = members.iter().position(|member| member == window)?;
-            (members.len() > 1).then(|| {
-                (
-                    tile.frame,
-                    members.iter().map(|member| member.app.pid).collect(),
-                    active,
-                    window.window_id,
-                )
-            })
-        });
+        #[cfg(test)]
+        let tab_strip = origin
+            .as_ref()
+            .and_then(|window| self.tab_strip_for(window, outputs));
         RuntimeDebug {
-            observed_at,
+            #[cfg(test)]
             tab_strip,
             frontmost: self.backend.frontmost_application(),
             focused,

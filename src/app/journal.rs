@@ -56,7 +56,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     }
 
     pub(super) fn journal_start(&mut self, restored_state: bool) {
-        let slots = WorkspaceId::all()
+        let slots = WorkspaceId::all_slots()
             .map(|workspace| {
                 self.workspaces
                     .engine(workspace)
@@ -198,7 +198,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 )
             });
         };
-        for workspace in WorkspaceId::all() {
+        for workspace in WorkspaceId::all_slots() {
             for window in self.workspaces.engine(workspace).bound_windows() {
                 push(&window, Some(workspace), WindowRole::Tiled);
             }
@@ -291,7 +291,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let Some(frame) = server_frames.get(&tile.window.window_id).copied() else {
                 continue;
             };
-            if self.constrained[tile.workspace.index()].contains_key(&tile.window) {
+            if self.frame_state[tile.workspace.index()]
+                .constrained
+                .contains_key(&tile.window)
+            {
                 if !self.workspaces.deck(tile.workspace).is_monocle()
                     && let Some((_, arranged)) = windows.iter().find(|(id, _)| id == &tile.window)
                     && windows.iter().any(|(other, entry)| {
