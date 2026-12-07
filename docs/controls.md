@@ -85,25 +85,6 @@ To reset a nested layout, run `spaceman ctl flatten`. It puts all tiles in one e
 along the root axis, preserving their order and dissolving tab groups. Window minimum sizes can
 still require a different arrangement on screen.
 
-Fullscreen Layout is a workspace mode: every tiled window receives the full display frame (less any
-`settings.gaps` edge padding, and centered at `settings.single_window_max_width` when set, and at
-`settings.single_window_max_height` with the `single_window_height` Lab), and the
-focused window is raised above the others. Its menu-bar workspace glyph is filled while the mode is
-active. Option-backtick focuses the next window and wraps
-through the workspace's stable tile order, then its floating windows; it provides the same ordering in split layouts. In
-Fullscreen Layout, `Option+H`/`Option+K` step to the previous tile and `Option+L`/`Option+J` to the
-next one in that order without wrapping; past either end of the stack they continue to the adjacent
-display, as in a split layout. Leaving the workspace hides its windows back to front, so stacked
-windows are never uncovered mid-switch.
-Command-backtick continues to use macOS's same-application window cycle, and Spaceman remembers the
-resulting focus. Press `Option+Shift+F` again to restore the unchanged split layout. Fullscreen Layout
-and its active tile survive new tiled windows (which join the stack and cue the Workspace HUD when
-visible), workspace switches, native-tab physical-window replacement, and Spaceman
-restarts. `Option+/` exits Fullscreen Layout, toggles the preserved split axis, and immediately applies
-the resulting normal layout. Keyboard resize (including `resize width|height`), balance, and tile
-reordering require leaving Fullscreen Layout first. Tile dragging can move a window to another
-display. Floating windows are
-not expanded. Removing or moving away the workspace's final tiled window exits Fullscreen Layout.
 **Floating** (`Option+Shift+Space`) lifts a tile out of the split tree (re-filling its space) into a
 centered card at 72% × 78% of the work area, capped at `1280 × 860` pt and never larger than the
 tile it left, or restores its previous float frame. Floating state follows the window across

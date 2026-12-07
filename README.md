@@ -24,6 +24,10 @@ window recovery.
 
 ## Install
 
+Awesome builds retain the same app name and path as the upstream app. Pause and quit the
+running copy before replacing it. To update Awesome, install the next release from GitHub or
+upgrade the Awesome cask. The app does not fetch updates from Anomaly.
+
 ### Upstream Homebrew and Downloads
 
 ```sh
