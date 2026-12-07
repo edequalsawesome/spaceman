@@ -616,7 +616,7 @@ fn status_menu_lists_each_displays_visible_and_occupied_workspaces() {
         apps: apps.to_vec(),
     };
     assert_eq!(
-        menu,
+        menu.into_vec(),
         vec![
             status_item::DisplayWorkspaces {
                 display: "Main".into(),
@@ -947,11 +947,14 @@ fn reveal_confirms_windows_that_already_arrived_without_sleeping_or_rewriting() 
         HashMap::from([(incoming.clone(), normal)]),
     );
 
-    let started = Instant::now();
     assert!(runtime.wait_for_reveal(std::slice::from_ref(&incoming), &AtomicBool::new(false)));
 
     // The old loop always slept 10 ms before its first check.
-    assert!(started.elapsed() < Duration::from_millis(10));
+    assert!(
+        runtime.backend.pauses.is_empty(),
+        "expected immediate confirmation without pausing, got {:?}",
+        runtime.backend.pauses
+    );
     assert!(!runtime.parked.contains_key(&incoming));
     assert!(
         !runtime

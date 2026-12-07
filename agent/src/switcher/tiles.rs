@@ -78,8 +78,12 @@ pub(super) fn windows(view: &StageView<'_>, card: &CardLayout, stage: &StageLayo
             .map(|tile| tile_el(view, card, tile, stage, false))
             .collect(),
         CardContent::FullscreenSingle(tile) => vec![tile_el(view, card, tile, stage, false)],
-        CardContent::FullscreenDeck { hero_rect, chips } => {
-            let mut out = vec![hero(view, card, *hero_rect, chips)];
+        CardContent::FullscreenDeck {
+            hero_rect,
+            front_slot,
+            chips,
+        } => {
+            let mut out = vec![hero(view, card, *hero_rect, *front_slot, chips)];
             out.extend(
                 chips
                     .iter()
@@ -101,7 +105,7 @@ pub(super) fn floats(view: &StageView<'_>, section: &FloatSection, stage: &Stage
 
 fn tile_key(ws: WorkspaceId, slot: u64, window: Option<u32>) -> String {
     window.map_or_else(
-        || format!("tile-{ws}-{slot}"),
+        || format!("tile-{}-{slot}", ws.unique_key()),
         |window| format!("win-{window}"),
     )
 }
@@ -244,8 +248,15 @@ fn tile_el(
 }
 
 /// A Fullscreen deck's hero sheet, previewing the selected stacked window, else the front one.
-fn hero(view: &StageView<'_>, card: &CardLayout, hero_rect: [f32; 4], chips: &[TileBox]) -> El {
+fn hero(
+    view: &StageView<'_>,
+    card: &CardLayout,
+    hero_rect: [f32; 4],
+    front_slot: Option<u64>,
+    chips: &[TileBox],
+) -> El {
     let ws = card.workspace;
+    let wk = ws.unique_key();
     let [hx, hy, hw, hh] = hero_rect;
     let slot_of = |chip: &TileBox| UiSwitcherSelection {
         workspace: ws,
@@ -254,6 +265,7 @@ fn hero(view: &StageView<'_>, card: &CardLayout, hero_rect: [f32; 4], chips: &[T
     let hero_chip = chips
         .iter()
         .find(|chip| view.selected == Some(slot_of(chip)))
+        .or_else(|| front_slot.and_then(|slot| chips.iter().find(|chip| chip.slot == slot)))
         .or_else(|| chips.first());
     let bundle = hero_chip.and_then(|chip| chip.bundle.as_deref());
     let lit = hero_chip.map_or(Lit::Plain, |chip| lit(view, slot_of(chip), bundle));
@@ -263,7 +275,7 @@ fn hero(view: &StageView<'_>, card: &CardLayout, hero_rect: [f32; 4], chips: &[T
         lit
     };
     let mut hero = body(
-        el().key(format!("fs-hero-{ws}"))
+        el().key(format!("fs-hero-{wk}"))
             .absolute(hx, hy)
             .size(hw, hh),
         lit,
@@ -274,7 +286,7 @@ fn hero(view: &StageView<'_>, card: &CardLayout, hero_rect: [f32; 4], chips: &[T
     .a11y_hidden();
     if let Some(bundle) = bundle {
         hero = hero.child(placed_icon(
-            format!("fs-hero-icon-{ws}"),
+            format!("fs-hero-icon-{wk}"),
             view.icons,
             bundle,
             icon_spot(hero_rect, (hh * 0.56).clamp(16.0, 28.0).round(), card),

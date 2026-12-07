@@ -7,9 +7,8 @@ use super::DepartureGuard;
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// The focused window, trusting a focus command still in flight over the
     /// lagging report Accessibility gives until the target app activates.
-    /// With `[labs] empty_workspace_focus`, the window left focused when an
-    /// empty workspace was chosen on another display counts as no focus, so
-    /// commands act on the chosen workspace.
+    /// The window left focused when an empty workspace was chosen on another
+    /// display counts as no focus, so commands act on the chosen workspace.
     pub(in crate::app) fn current_focus(&mut self) -> Option<crate::PhysicalWindowId> {
         let reported = self.backend.focused_window();
         if self.holds_empty_choice(reported.as_ref()) {
@@ -101,7 +100,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         } else {
             self.workspaces.workspace_of_any(reported)
         };
-        if reported_workspace.is_none_or(|workspace| workspace == target_workspace) {
+        if reported_workspace.is_none_or(|workspace| workspace == target_workspace)
+            || self.backend.confirms_set_aside(&target)
+        {
             return;
         }
         if late {
@@ -140,59 +141,68 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
 
     /// #746: minimizing (`⌘M`) or hiding (`⌘H`) the previously focused window
     /// on a visible workspace can make macOS hand focus to a parked sibling of
-    /// the same app on a hidden workspace. Guard that departure so focus-follow
-    /// keeps the display on the current workspace and focuses another visible
-    /// window there when one is available.
+    /// the same app on a hidden workspace; so can closing it (#876), which the
+    /// window server proves by no longer listing it (no snapshot proves
+    /// nothing closed). Guard that departure so focus-follow keeps the display
+    /// on the current workspace and focuses another visible window there when
+    /// one is available.
     pub(in crate::app) fn guard_set_aside_sibling_focus(
         &mut self,
         focused: Option<&crate::PhysicalWindowId>,
         frontmost: Option<&AppInstanceId>,
         focus_workspace: WorkspaceId,
         visible: &[ResolvedWorkspace],
+        server_snapshot: Option<&HashMap<u32, crate::Rect>>,
     ) -> bool {
-        let Some(previous) = self.focus.mru().front().cloned() else {
+        let Some((previous, previous_workspace)) = self.previous_shown_focus() else {
             return false;
         };
-        if previous.workspace == focus_workspace
+        if previous_workspace == focus_workspace
             || !visible
                 .iter()
-                .any(|resolved| resolved.workspace == previous.workspace)
-            || frontmost != Some(&previous.window.app)
-            || focused == Some(&previous.window)
-            || self.parked.contains_key(&previous.window)
-            || !self.backend.confirms_set_aside(&previous.window)
+                .any(|resolved| resolved.workspace == previous_workspace)
+            || frontmost != Some(&previous.app)
+            || focused == Some(&previous)
+            || self.parked.contains_key(&previous)
         {
             return false;
         }
-        self.note_set_aside_app(&previous.window.app);
+        let closed =
+            server_snapshot.is_some_and(|frames| !frames.contains_key(&previous.window_id));
+        if !closed && !self.backend.confirms_set_aside(&previous) {
+            return false;
+        }
+        // A closed window comes back from no unhide, so only a set-aside one
+        // marks its app for the unhide grace.
+        if !closed {
+            self.note_set_aside_app(&previous.app);
+        }
         log_event!(
-            "focus follow: {:?} was set aside on workspace {}; holding {:?} on workspace {}",
-            previous.window,
-            previous.workspace,
+            "focus follow: {:?} was {} on workspace {}; holding {:?} on workspace {}",
+            previous,
+            if closed { "closed" } else { "set aside" },
+            previous_workspace,
             focused,
             focus_workspace
         );
         self.guard_departure(focused.cloned(), frontmost.cloned());
-        let candidates = self.shown_focus_candidates(previous.workspace);
+        let candidates = self.shown_focus_candidates(previous_workspace);
         let mru_candidates: Vec<_> = self
             .focus
             .mru()
-            .in_workspace(previous.workspace)
+            .in_workspace(previous_workspace)
             .map(|entry| entry.window.clone())
             .collect();
         let fallback = mru_candidates
             .into_iter()
             .find(|candidate| {
                 candidates.contains(candidate)
-                    && *candidate != previous.window
-                    && !self.parked.contains_key(candidate)
+                    && *candidate != previous
                     && !self.backend.confirms_set_aside(candidate)
             })
             .or_else(|| {
                 candidates.into_iter().find(|candidate| {
-                    *candidate != previous.window
-                        && !self.parked.contains_key(candidate)
-                        && !self.backend.confirms_set_aside(candidate)
+                    *candidate != previous && !self.backend.confirms_set_aside(candidate)
                 })
             });
         if let Some(target) = fallback {
@@ -201,13 +211,80 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         true
     }
 
+    /// The window focus left and the shown workspace it sat on: the last
+    /// accepted focus, managed or not (#906), where the model still places it
+    /// if it does, else the history's newest window.
+    fn previous_shown_focus(&self) -> Option<(crate::PhysicalWindowId, WorkspaceId)> {
+        if let Some((window, workspace)) = self.focus.shown_focus() {
+            let workspace = self
+                .workspaces
+                .workspace_of_any(window)
+                .unwrap_or(*workspace);
+            return Some((window.clone(), workspace));
+        }
+        let entry = self.focus.mru().front()?;
+        Some((entry.window.clone(), entry.workspace))
+    }
+
+    /// Records an accepted focus on a shown workspace: the workspace focus
+    /// resolved to when it shows, or for a window no workspace owns (a pinned
+    /// or ignored one) the shown workspace on the display it sits on. With no
+    /// focused window, the record lasts only while its app stays frontmost
+    /// (macOS handing focus on), so a later activation is followed as before.
+    pub(in crate::app) fn note_shown_focus(
+        &mut self,
+        window: Option<&crate::PhysicalWindowId>,
+        frontmost: Option<&AppInstanceId>,
+        focus_workspace: Option<WorkspaceId>,
+        visible: &[ResolvedWorkspace],
+        server_snapshot: Option<&HashMap<u32, crate::Rect>>,
+    ) {
+        let Some(window) = window else {
+            if self
+                .focus
+                .shown_focus()
+                .is_some_and(|(shown, _)| frontmost != Some(&shown.app))
+            {
+                self.focus.forget_shown_focus();
+            }
+            return;
+        };
+        let shown = match focus_workspace {
+            Some(workspace) => visible
+                .iter()
+                .any(|resolved| resolved.workspace == workspace)
+                .then_some(workspace),
+            None => {
+                let screens: Vec<_> = visible.iter().map(|resolved| resolved.screen).collect();
+                let on = server_snapshot
+                    .and_then(|frames| frames.get(&window.window_id).copied())
+                    .and_then(|frame| crate::geometry::display_for_frame(frame, &screens, 0));
+                match (on, visible) {
+                    (Some(screen), _) => visible
+                        .iter()
+                        .find(|resolved| resolved.screen == screen)
+                        .map(|resolved| resolved.workspace),
+                    (None, [only]) => Some(only.workspace),
+                    (None, _) => None,
+                }
+            }
+        };
+        if let Some(workspace) = shown {
+            self.focus.note_shown_focus(window.clone(), workspace);
+        }
+    }
+
     /// Guards the focus left behind so focus follow does not chase it.
     pub(in crate::app) fn guard_departure(
         &mut self,
         window: Option<crate::PhysicalWindowId>,
         app: Option<AppInstanceId>,
     ) {
-        self.focus.guard_departure(DepartureGuard { window, app });
+        self.focus.guard_departure(DepartureGuard {
+            window,
+            app,
+            modal_rescue_pending: false,
+        });
     }
 
     /// Guards whatever Accessibility reports now (a rollback leaves it behind).
@@ -225,6 +302,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// launch seeds the previous workspace from the focused display's persisted
     /// lane history, so Option+Tab works straight away as it did before.
     pub(in crate::app) fn record_focused_workspace(&mut self, workspace: WorkspaceId) {
+        self.focus.note_focus_at(self.backend.now());
         let workspaces = &self.workspaces;
         self.focus.record_workspace(workspace, || {
             workspaces.previous_for(workspaces.assignment(workspace))

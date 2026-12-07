@@ -74,6 +74,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// Record the current displays. When they differ from the last ones, every
     /// parked window is due a re-park against them.
     pub(super) fn note_outputs(&mut self, outputs: &macos::DisplayOutputs) {
+        let first_seen = self.displays.known.is_none();
         let changed = self
             .displays
             .known
@@ -111,12 +112,25 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             // restores them: a frame read back against a target applied before
             // the change says nothing about what the app accepts, so it must
             // not freeze the tile as refused.
-            self.applied.iter_mut().for_each(HashMap::clear);
+            self.frame_state
+                .iter_mut()
+                .for_each(super::frame_state::WorkspaceFrameState::clear_applied);
+            // A learned minimum was measured against the display that is gone.
+            // Its canvas may have been wider, so keeping the minimum could pin a
+            // window above every tile it can now have; the next layout learns the
+            // sizes the app refuses on the displays that remain.
+            self.minimum_sizes.clear();
+            self.space_transition
+                .departed_layouts
+                .note_displays_changed(outputs);
             if let Some(before) = self.displays.known.clone() {
                 self.carry_floats_with_workspaces(&before, outputs);
             }
         }
         self.displays.known = Some(outputs.clone());
+        if first_seen || changed || self.config.per_display_workspaces() {
+            self.sync_display_pools(outputs);
+        }
     }
 
     /// A display change can move a visible workspace to another display (its
@@ -192,7 +206,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .into_iter()
             .map(|resolved| resolved.workspace)
             .collect();
-        for (workspace, &from) in WorkspaceId::all().zip(homes_before) {
+        for (workspace, &from) in WorkspaceId::all_slots().zip(homes_before) {
             let to = output_for(&self.workspaces, workspace, outputs);
             if to == from {
                 continue;
@@ -261,6 +275,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .previous
             .as_ref()
             .map(|previous| (previous.frames().collect::<Vec<_>>(), previous.screens()));
+        // One window-server snapshot serves every due parked window in this
+        // display change instead of copying the window list per window.
+        let server_frames = self.backend.window_server_frames();
         for window in due {
             // Hidden scratchpad windows intentionally have no workspace owner, but still need to
             // stay parked off-screen when a newly connected display covers their parking edge.
@@ -277,7 +294,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             };
             // A write that fails stays due and is retried next time.
             if output.is_none_or(|output| {
-                self.repark_for_displays(&window, output, &displays, &screens, previous.as_ref())
+                self.repark_for_displays(
+                    &window,
+                    output,
+                    &displays,
+                    &screens,
+                    previous.as_ref(),
+                    server_frames.as_ref(),
+                )
             }) {
                 self.parked.display_settled(&window);
             }
@@ -292,8 +316,13 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         displays: &[crate::Rect],
         screens: &[crate::Rect],
         previous: Option<&(Vec<crate::Rect>, Vec<crate::Rect>)>,
+        server_frames: Option<&HashMap<u32, crate::Rect>>,
     ) -> bool {
-        let Some(current) = self.backend.window_server_frame(window) else {
+        let current = match server_frames {
+            Some(frames) => frames.get(&window.window_id).copied(),
+            None => self.backend.window_server_frame(window),
+        };
+        let Some(current) = current else {
             return false;
         };
         let target = crate::geometry::parked_frame_clear_of(output, displays, screens, current);
@@ -384,6 +413,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 else {
                     continue;
                 };
+                if self.window_frame_is_transient(window, frame, &displays) {
+                    continue;
+                }
                 log_event!(
                     "recover stranded tiled {:?} on workspace {} from {:?} to {:?}",
                     window,
@@ -421,7 +453,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 ) else {
                     continue;
                 };
-                if self.float_frame_is_transient(&window, frame, &displays) {
+                if self.window_frame_is_transient(&window, frame, &displays) {
                     log_event!(
                         "keep floating {:?} on workspace {}: window-server frame {:?} is transient",
                         window,
@@ -430,7 +462,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     );
                     continue;
                 }
-                let target = clamp_into_output(frame, output);
+                let target = crate::geometry::onto_displays(frame, &[], output);
                 let outcome = self.backend.set_position(&window, target);
                 log_event!(
                     "recover stranded floating {:?} on workspace {} from {:?} to {:?} ({:?})",
@@ -487,12 +519,13 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .then_some(frame)
     }
 
-    /// Whether an off-display window-server `frame` of a float is a passing
-    /// animation rather than a stranded window: while macOS restores a minimized
-    /// window it briefly reports a small frame near the Dock, but Accessibility
-    /// still reports the window's own frame. A float is stranded only when
-    /// Accessibility agrees on its size and also places it off every display (#710).
-    fn float_frame_is_transient(
+    /// Whether an off-display window-server `frame` of a visible window is a
+    /// passing animation rather than a stranded window: while macOS restores a
+    /// minimized window or animates Show Desktop / Exposé, WindowServer briefly
+    /// reports a scaled or edge-pushed frame while Accessibility still reports
+    /// the window's own frame. A window is stranded only when Accessibility
+    /// agrees on its size and also places it off every display (#710).
+    fn window_frame_is_transient(
         &mut self,
         window: &crate::PhysicalWindowId,
         frame: crate::Rect,
@@ -501,7 +534,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let Ok(own) = self.backend.frame(window) else {
             return false;
         };
-        (own.width, own.height) != (frame.width, frame.height)
+        own.width.abs_diff(frame.width) > 2
+            || own.height.abs_diff(frame.height) > 2
             || displays.iter().any(|display| display.contains_center(own))
     }
 
@@ -542,18 +576,5 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .iter()
             .find(|output| output.frame == display)
             .map(|output| output.id.clone())
-    }
-}
-
-/// Move `frame` (keeping its size) so its top-left sits inside `output`.
-fn clamp_into_output(frame: crate::Rect, output: crate::Rect) -> crate::Rect {
-    crate::Rect {
-        x: frame
-            .x
-            .clamp(output.x, output.x + (output.width - frame.width).max(0)),
-        y: frame
-            .y
-            .clamp(output.y, output.y + (output.height - frame.height).max(0)),
-        ..frame
     }
 }

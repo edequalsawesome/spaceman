@@ -6,6 +6,7 @@ mod float_drop;
 mod gesture;
 mod sizing;
 mod tabs;
+pub(super) use drag::{CrossDisplayDrop, apply_cross_display_drop};
 #[cfg(test)]
 pub(super) use drag::{DISPLAY_EDGE_DROP_BAND, display_edge_bands, display_row_bands};
 pub(super) use gesture::GestureOverlay;
@@ -68,7 +69,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     ) -> Option<crate::Rect> {
         // A tile that kept a different frame than it was given (a minimum
         // size, an aspect ratio) is where the window is, not its tile (#418).
-        if let Some((_, accepted)) = self.constrained[workspace.index()].get(window) {
+        if let Some((_, accepted)) = self.frame_state[workspace.index()].constrained.get(window) {
             return Some(*accepted);
         }
         let settings = self.layout_settings(output);
@@ -153,7 +154,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         direction: Direction,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let (window, workspace) = self.focused_active_workspace(&outputs, cancelled, true)?;
         let origin = CommandOrigin::Explicit;
         self.reorder_window(window, workspace, direction, outputs, cancelled, origin)
@@ -170,7 +171,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
         origin: CommandOrigin,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         self.workspaces
             .deck(workspace)
             .require_split("reordering")?;
@@ -223,7 +224,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// A display whose workspace has no tiles offers no window to move toward,
     /// so its single-tile frame stands in for one. The stand-in's window id
     /// is never a real window; only its workspace is used.
-    fn empty_display_targets(
+    pub(in crate::app) fn empty_display_targets(
         &self,
         outputs: &macos::DisplayOutputs,
         tiles: &[NavigationTile],
@@ -258,7 +259,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         self.cycle_focus_by(outputs, cancelled, false)
     }
 
@@ -266,7 +267,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         self.cycle_focus_by(outputs, cancelled, true)
     }
 
@@ -279,9 +280,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
         backward: bool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let (focused, workspace) = self.focused_cycle_workspace(&outputs, cancelled)?;
-        let windows = self.workspaces.windows(workspace);
+        let windows = self.shown_focus_candidates(workspace);
         let len = windows.len();
         let target = match windows.iter().position(|window| window == &focused) {
             Some(_) if len < 2 => return Ok(self.status(0, &outputs)),
@@ -307,7 +308,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<(crate::PhysicalWindowId, WorkspaceId), String> {
+    ) -> Result<(crate::PhysicalWindowId, WorkspaceId), WorkerError> {
         if let Some(window) = self.current_focus()
             && self.workspaces.is_pinned(&window)
             && let Some(home) = self.workspaces.workspace_of_any(&window)
@@ -335,7 +336,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
         refresh_if_unmanaged: bool,
-    ) -> Result<(crate::PhysicalWindowId, WorkspaceId), String> {
+    ) -> Result<(crate::PhysicalWindowId, WorkspaceId), WorkerError> {
         let window = self
             .current_focus()
             .ok_or("Focused window is unavailable")?;
@@ -350,7 +351,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<(crate::PhysicalWindowId, WorkspaceId), String> {
+    ) -> Result<(crate::PhysicalWindowId, WorkspaceId), WorkerError> {
         let window = self
             .current_focus()
             .ok_or("Focused window is unavailable")?;
@@ -373,7 +374,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
         refresh_if_unmanaged: bool,
-    ) -> Result<WorkspaceId, String> {
+    ) -> Result<WorkspaceId, WorkerError> {
         let workspace = match self.workspaces.workspace_of(window) {
             Some(workspace) => workspace,
             None if refresh_if_unmanaged => {
@@ -407,7 +408,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let (_, workspace) = self.focused_owner_workspace(&outputs, cancelled)?;
         if self.workspaces.deck(workspace).is_monocle() {
             self.workspaces
@@ -428,7 +429,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let visible = self.visible_workspaces(&outputs);
         let (shown, _) = self.focused_visible_workspace(&visible, &outputs)?;
         let workspace = shown.workspace;
@@ -453,7 +454,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         &mut self,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let (window, workspace) = self.focused_owner_workspace(&outputs, cancelled)?;
         self.toggle_fullscreen_with(window, workspace, outputs, cancelled)
     }
@@ -465,7 +466,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         workspace: WorkspaceId,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         self.workspaces.remember_focus(workspace, &window);
         let deck = self.workspaces.deck(workspace).toggled();
         self.workspaces.set_deck(workspace, deck);
@@ -488,10 +489,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         previous: crate::Engine,
         outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<(CycleStatus, bool), String> {
+    ) -> Result<(CycleStatus, bool), WorkerError> {
         if let Err(error) = self.persist_workspace_state_if_changed() {
             *self.workspaces.engine_mut(workspace) = previous;
-            return Err(error);
+            return Err(error.into());
         }
         let layout = self.layout_workspace(
             workspace,
@@ -506,7 +507,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         workspace: WorkspaceId,
         outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
-    ) -> Result<CycleStatus, String> {
+    ) -> Result<CycleStatus, WorkerError> {
         let layout = self.layout_workspace(
             workspace,
             output_for(&self.workspaces, workspace, outputs),

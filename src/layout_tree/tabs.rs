@@ -2,6 +2,18 @@ use super::{Child, LayoutTree, Node, insert_sibling};
 use crate::{Axis, SlotId};
 
 impl LayoutTree {
+    pub(crate) fn has_tab_group(&self) -> bool {
+        fn contains_tab_group(node: &Node) -> bool {
+            match node {
+                Node::Leaf(_) => false,
+                Node::Split {
+                    tabbed, children, ..
+                } => *tabbed || children.iter().any(|child| contains_tab_group(&child.node)),
+            }
+        }
+        contains_tab_group(&self.root)
+    }
+
     /// Move one leaf into the target's group, or wrap the target in a new group.
     pub(crate) fn join_tab(&mut self, source: SlotId, target: SlotId) -> bool {
         if source == target || self.tab_members(target).contains(&source) {

@@ -54,5 +54,31 @@ extension Gauntlet {
             try require(settled.problem, expected: "original split", measured: frames(windows))
             return Outcome(expected: "original split", measured: frames(windows))
         }
+
+        let horizontal = abs(first.x - second.x) > abs(first.y - second.y)
+        let towardC = horizontal ? (first.x < second.x ? "right" : "left") :
+            (first.y < second.y ? "down" : "up")
+        try step("joining a neighboring tile keeps B focused in the new group") {
+            try focusTile(b)
+            try ctl("tab", "join", towardC)
+            try require(wait { focusProblem(b) ?? groupProblem() }.problem,
+                        expected: "B focused with B and C sharing their tile", measured: frames(windows))
+            return Outcome(expected: "B focused in a shared tile", measured: frames(windows))
+        }
+        try step("left and right focus step between joined tabs") {
+            try ctl("focus", "left")
+            try require(wait { focusProblem(c) ?? groupProblem() }.problem,
+                        expected: "C focused", measured: label(agent.debug()?.focused))
+            try ctl("focus", "right")
+            try require(wait { focusProblem(b) ?? groupProblem() }.problem,
+                        expected: "B focused", measured: label(agent.debug()?.focused))
+            return Outcome(expected: "focus steps B → C → B", measured: label(agent.debug()?.focused))
+        }
+        try step("flatten restores separate tiles and keeps focus") {
+            try ctl("flatten")
+            try require(wait { focusProblem(b) ?? tilingProblem(windows) }.problem,
+                        expected: "three disjoint tiles with B focused", measured: frames(windows))
+            return Outcome(expected: "three disjoint tiles", measured: frames(windows))
+        }
     }
 }
