@@ -28,6 +28,29 @@ Awesome builds retain the same app name and path as the upstream app. Pause and 
 running copy before replacing it. To update Awesome, install the next release from GitHub or
 upgrade the Awesome cask. The app does not fetch updates from Anomaly.
 
+Check the installed copy first. Use `brew list --cask --versions awesome-spaceman`
+and `codesign -dv --verbose=4 /Applications/Spaceman.app 2>&1 | grep -E '^(Identifier|TeamIdentifier)='`.
+Expect `anomaly.spaceman` and team `7CNK4YPCQX` for the Awesome release.
+If they differ, stop before replacing another distribution. Switching signing teams
+may require granting Accessibility again. Homebrew links the CLI. For a manual install,
+use `/Applications/Spaceman.app/Contents/MacOS/spaceman` in place of `spaceman`.
+
+For an existing Awesome cask, run `spaceman ctl pause`. Wait for `spaceman ctl status`
+to show `"mode":"paused"` and `"busy":false` and confirm all parked windows returned.
+If restoration fails, stop and preserve the recovery files. Run `spaceman ctl quit`
+and wait for the agent to exit. Then upgrade and compare the installed cask and app
+versions with the intended Awesome release:
+
+```sh
+brew upgrade --cask edequalsawesome/tap/awesome-spaceman
+brew list --cask --versions awesome-spaceman
+plutil -extract CFBundleShortVersionString raw /Applications/Spaceman.app/Contents/Info.plist
+```
+
+Recheck the signing team. With competing managers disabled, run
+`open /Applications/Spaceman.app` and check `spaceman ctl status`.
+Use `spaceman ctl resume` if you want automatic tiling and it is still paused.
+
 ### Upstream Homebrew and Downloads
 
 ```sh
@@ -42,22 +65,8 @@ Do not run bare `brew install --cask spaceman`, which installs an unrelated menu
 The upstream preview from Anomaly is a Developer ID-signed, notarized arm64 build for Apple silicon Macs. It remains
 experimental; read [Known limitations](docs/limitations.md) before installing it.
 
-Download the notarized Apple silicon build from [anoma.ly/spaceman](https://anoma.ly/spaceman), or
-install it from Terminal:
-
-```sh
-curl -fL https://anoma.ly/spaceman/download/macos-arm64 -o /tmp/Spaceman.zip \
-  && ditto -x -k /tmp/Spaceman.zip /Applications && open /Applications/Spaceman.app
-```
-
-Optionally verify `/tmp/Spaceman.zip` against its
-[SHA-256 checksum](https://anoma.ly/spaceman/download/macos-arm64.sha256) first, and link the
-bundled CLI into `PATH`:
-
-```sh
-mkdir -p "$HOME/.local/bin"
-ln -sf "/Applications/Spaceman.app/Contents/MacOS/spaceman" "$HOME/.local/bin/spaceman"
-```
+For upstream downloads and checksums, see [Anomaly’s website](https://anoma.ly/spaceman).
+Use the Awesome cask above to keep the fork’s tab groups.
 
 The upstream preview updates itself from Anomaly's release service: when an update is ready, choose
 `Install & restart` in Settings or the menu's install item, or just quit and it installs for the next launch.
@@ -171,9 +180,9 @@ spaceman ctl status   # wait for "mode":"paused" and "busy":false
 spaceman ctl quit
 ```
 
-Once `spaceman-agent` has exited and your windows are back, uninstall via Homebrew
-(`brew uninstall --cask anomalyco/tap/spaceman` or `anomaly-spaceman`) or remove
-`/Applications/Spaceman.app` and `~/.local/bin/spaceman`, and only then delete
+Once `spaceman-agent` has exited and your windows are back, uninstall Awesome with
+`brew uninstall --cask edequalsawesome/tap/awesome-spaceman`. For manual installs, remove
+`/Applications/Spaceman.app` and any CLI link to it. Only then delete
 `~/Library/Application Support/Spaceman` if desired.
 
 Never delete `parked-windows.json` first when troubleshooting: it records where off-screen windows

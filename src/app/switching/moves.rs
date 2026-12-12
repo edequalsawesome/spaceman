@@ -196,6 +196,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     CommandOrigin::Passive,
                 );
                 self.persist_workspace_state_if_changed()?;
+                if let Some(status) = status.as_mut() {
+                    let visible = self.visible_workspaces(&outputs);
+                    status.menu = self.workspace_menu(&visible, &outputs).into_boxed_slice();
+                }
             }
         }
         if let Some(error) = refused {
@@ -382,6 +386,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             if drop.is_some() && target_is_active {
                 self.exact_spacing_workspaces.insert(target);
             }
+            self.space_transition
+                .departed_layouts
+                .forget_active_return(source);
+            self.space_transition
+                .departed_layouts
+                .forget_active_return(target);
         }
         self.clear_fullscreen_restore_if_inactive(source);
         self.clear_relocation_evidence(source, target, &window);
@@ -451,7 +461,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                         let _: bool = self.record_recovery(&window, relocated);
                     }
                 }
-                let outcome = self.restore_window(&window);
+                let outcome = self.restore_incoming_window(&window, &outputs);
                 if !self.backend.confirms_set_aside(&window)
                     && (matches!(outcome, macos::ApplyOutcome::Applied)
                         || (matches!(outcome, macos::ApplyOutcome::Unavailable)
@@ -486,6 +496,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             }
             if !self.backend.confirms_set_aside(&window) {
                 if self.request_focus(&window, [reported]) {
+                    if self.stays_on_screen(&window) {
+                        self.note_requested_shown_focus(&window, target, &outputs);
+                    }
                     if !is_floating && self.workspaces.deck(target).is_monocle() {
                         self.workspaces.remember_focus(target, &window);
                     }
@@ -540,6 +553,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             Some(moved.clone()),
             frontmost_before.or_else(|| Some(moved.app.clone())),
             false,
+            outputs,
         );
         if let WorkspaceFocusOutcome::Focused(ref next) = outcome {
             if self.workspaces.deck(source).is_monocle() {

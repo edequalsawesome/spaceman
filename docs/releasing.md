@@ -4,6 +4,19 @@
 hardened-runtime Developer ID signing (unless `SPACEMAN_RELEASE_UNSIGNED=1` is set for CI), but a
 local source build is not a release artifact until notarized, stapled, and verified.
 
+## Awesome Spaceman
+
+Build the reviewed fork commit with the signed local path above. Leave the unsigned,
+release channel and release version variables unset so Anomaly updates stay disabled.
+Notarize, staple and verify the exact Apple silicon bundle following the release rules
+below. Publish `Awesome-Spaceman-VERSION-arm64.zip` and its `.sha256` file on
+`edequalsawesome/spaceman` under `awesome-vVERSION` at the build commit.
+Verify the downloaded bytes before updating the version and SHA-256 in
+`Casks/awesome-spaceman.rb` in `edequalsawesome/homebrew-tap`. Verify Homebrew
+resolves and fetches the new cask after merge.
+
+The Anomaly service, appcast and tap instructions below apply only to upstream.
+
 ## Direct Distribution
 
 Spaceman distributes outside the Mac App Store as `anomaly.spaceman`, signed with Anomaly's
