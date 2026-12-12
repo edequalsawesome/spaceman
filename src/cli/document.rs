@@ -90,6 +90,8 @@ pub(crate) struct SettingsDoc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub per_display_workspaces: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub float_new_windows: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub single_window_max_width: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub single_window_max_height: Option<i64>,
@@ -143,6 +145,7 @@ impl SettingsDoc {
             && self.menu_bar_icon.is_none()
             && self.pause_on_builtin_display.is_none()
             && self.per_display_workspaces.is_none()
+            && self.float_new_windows.is_none()
             && self.single_window_max_width.is_none()
             && self.single_window_max_height.is_none()
             && self.workspace_order.is_none()
@@ -269,6 +272,10 @@ impl SettingsDoc {
     pub(crate) fn effective_per_display_workspaces(&self) -> bool {
         self.per_display_workspaces.unwrap_or(false)
     }
+
+    pub(crate) fn effective_float_new_windows(&self) -> bool {
+        self.float_new_windows.unwrap_or(false)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -313,6 +320,7 @@ pub(crate) struct EffectiveSettings {
     pub menu_bar_icon: &'static str,
     pub pause_on_builtin_display: bool,
     pub per_display_workspaces: bool,
+    pub float_new_windows: bool,
     pub single_window_max_width: i32,
     pub single_window_max_height: i32,
     pub workspace_order: Vec<WorkspaceId>,
@@ -435,6 +443,7 @@ impl ConfigDoc {
             menu_bar_icon: self.settings.effective_menu_bar_icon().as_str(),
             pause_on_builtin_display: self.settings.effective_pause_on_builtin_display(),
             per_display_workspaces: self.settings.effective_per_display_workspaces(),
+            float_new_windows: self.settings.effective_float_new_windows(),
             single_window_max_width: spacing.single_window_max_width,
             single_window_max_height: spacing.single_window_max_height,
             workspace_order: self.settings.workspace_order.clone().unwrap_or_default(),
@@ -500,16 +509,23 @@ impl ConfigDoc {
         let (result, removed_rules) = edit(&mut doc)?;
         if let Some(removed_rules) = removed_rules {
             let rendered = doc.render_toml()?;
-            let text = source
-                .as_deref()
-                .and_then(|source| {
-                    if removed_rules.is_empty() {
-                        return Self::merged(source, &rendered);
-                    }
-                    let trimmed = super::merge::remove_entries(source, "rules", &removed_rules)?;
-                    Self::merged(&trimmed, &rendered)
-                })
-                .unwrap_or(rendered);
+            let text = match source.as_deref() {
+                None => rendered,
+                Some(source) => {
+                    let merged = if removed_rules.is_empty() {
+                        Self::merged(source, &rendered)
+                    } else {
+                        super::merge::remove_entries(source, "rules", &removed_rules)
+                            .and_then(|trimmed| Self::merged(&trimmed, &rendered))
+                    };
+                    merged.ok_or_else(|| {
+                        format!(
+                            "refused to rewrite {} because comments and formatting could not be preserved",
+                            path.display()
+                        )
+                    })?
+                }
+            };
             if source.as_deref() != Some(text.as_str()) {
                 write_config_atomic(path, text.as_bytes())
                     .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
@@ -519,8 +535,8 @@ impl ConfigDoc {
     }
 
     /// `source` edited to hold `rendered`'s content, when that edit is valid and
-    /// reads back as exactly `rendered`; otherwise `None`, and the caller writes
-    /// `rendered` itself.
+    /// reads back as exactly `rendered`; otherwise `None`, so the caller refuses
+    /// to overwrite the file and strip its comments.
     fn merged(source: &str, rendered: &str) -> Option<String> {
         let merged = super::merge::merge_into(source, rendered)?;
         Config::parse(&merged).ok()?;

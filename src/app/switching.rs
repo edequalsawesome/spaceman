@@ -113,6 +113,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     .filter(|focused| self.workspaces.workspace_of(focused) == Some(workspace))
             {
                 self.workspaces.remember_focus(workspace, focused);
+                self.focus.note_shown_focus(focused.clone(), workspace);
                 self.record_focused_workspace(workspace);
                 self.focus.settle_fullscreen(workspace);
                 let frame = self.focus_window_frame(focused, workspace, output);
@@ -125,7 +126,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let frontmost = self.backend.frontmost_application();
             // A tile of this workspace that already has focus keeps it; only
             // focus elsewhere moves to the remembered tile.
-            let outcome = self.focus_workspace_entry(workspace, &windows, focused, frontmost, true);
+            let outcome =
+                self.focus_workspace_entry(workspace, &windows, focused, frontmost, true, &outputs);
             self.follow_pointer_for_workspace(origin, workspace, output, outcome, &outputs);
             // Selecting a workspace that is already up still moves focus there
             // when it lives on another display, so it belongs in the history.
@@ -173,9 +175,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .iter()
             .filter_map(|window| {
                 self.parked
-                    .get(window)
-                    .copied()
-                    .map(|frame| (window.clone(), frame))
+                    .record(window)
+                    .cloned()
+                    .map(|record| (window.clone(), record))
             })
             .collect();
         // Capture departing child dialogs before revealing incoming windows so a failed
@@ -184,7 +186,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let departing_dialogs =
             self.capture_departing_app_dialogs(&outgoing, output, Some(previous), &outputs);
         // One window-server read and one persist for every restore (#628).
-        let reveal = self.restore_incoming(&incoming, cancelled);
+        let reveal = self.restore_incoming(&incoming, &outputs, cancelled);
         for window in &reveal.gone {
             self.forget_window(workspace, window);
         }
@@ -214,7 +216,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 );
             }
         }
-        if !self.wait_for_reveal(&incoming, cancelled) {
+        if !self.wait_for_reveal(&incoming, &outputs, cancelled) {
             let pending: Vec<_> = incoming
                 .iter()
                 .filter(|w| self.parked.contains_key(w))
@@ -367,6 +369,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         focused: Option<crate::PhysicalWindowId>,
         frontmost: Option<crate::AppInstanceId>,
         keep_reported: bool,
+        outputs: &macos::DisplayOutputs,
     ) -> WorkspaceFocusOutcome {
         let reported_window = focused.as_ref().filter(|window| windows.contains(window));
         let reported_inside = reported_window.is_some();
@@ -400,6 +403,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 self.request_focus(&window, [stale_window.clone()])
             };
             if focused {
+                self.note_requested_shown_focus(&window, workspace, outputs);
                 self.focus.settle_fullscreen(workspace);
                 WorkspaceFocusOutcome::Focused(window)
             } else {
@@ -414,6 +418,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             }
         } else {
             self.focus.end_request();
+            self.focus.clear_live_shown_focus();
             WorkspaceFocusOutcome::Empty
         };
         // Focus already inside the workspace (focus follow switched to it) is
@@ -473,6 +478,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 workspace
             );
             self.forget_window(workspace, &window);
+            self.released_set_aside_tiles.insert(window.clone());
             incoming.retain(|other| other != &window);
             released.push(window);
         }
@@ -493,6 +499,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     pub(super) fn wait_for_reveal(
         &mut self,
         incoming: &[crate::PhysicalWindowId],
+        outputs: &macos::DisplayOutputs,
         cancelled: &AtomicBool,
     ) -> bool {
         let started = self.backend.now();
@@ -519,14 +526,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 self.backend.pause(REVEAL_POLL_INTERVAL);
                 continue;
             };
-            let mut removed = self.confirm_restored_from_frames(&pending, Some(&frames), false);
+            let mut removed =
+                self.confirm_restored_from_frames(&pending, Some(&frames), outputs, false);
             let now = self.backend.now();
             if now.saturating_duration_since(last_rewrite) >= REVEAL_REWRITE_INTERVAL {
                 last_rewrite = now;
                 for window in &pending {
                     let (Some(record), Some(target)) = (
                         self.parked.record(window).cloned(),
-                        self.recovery_target(window),
+                        self.incoming_recovery_target(window, outputs),
                     ) else {
                         continue;
                     };
@@ -732,7 +740,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let focused = self.backend.focused_window();
             let frontmost = self.backend.frontmost_application();
             let outcome =
-                self.focus_workspace_entry(workspace, &windows, focused, frontmost, false);
+                self.focus_workspace_entry(workspace, &windows, focused, frontmost, false, outputs);
             self.follow_pointer_for_workspace(
                 CommandOrigin::Explicit,
                 workspace,

@@ -1,45 +1,56 @@
 ---
 name: spaceman-setup
-description: Install, configure, verify, troubleshoot, or uninstall the Spaceman tiling window manager on macOS. Use when a user asks to set up Spaceman, configure window rules or workspaces, transition from another window manager, recover off-screen windows, or remove Spaceman.
+version: 0.3.11
+description: Install, configure, verify, troubleshoot, or uninstall the Awesome Spaceman tiling window manager on macOS. Use when a user asks to set up Spaceman, configure window rules or workspaces, transition from another window manager, recover off-screen windows, or remove Spaceman.
 ---
 
-# Spaceman Setup
+# Awesome Spaceman Setup
 
-Spaceman is an experimental native macOS tiling window manager for Apple silicon. Version 0.3.10 is
-signed by Anomaly (`anomaly.spaceman`), notarized, and distributed outside the Mac App Store. The
-preview declares macOS 14.0 as its minimum; compatibility is not yet broadly qualified.
+Awesome Spaceman is an experimental Apple silicon window manager for macOS 14 or later.
+The fork and Anomaly share the name Spaceman.app and bundle ID `anomaly.spaceman`.
+Check the installed cask and signing team before replacing any copy. Confirm the user
+wants the fork if the distribution is unclear. Preserve existing rules and configuration.
 
-## Install
+## Install or upgrade
 
-Disable any other window manager first — two managers fight over the same windows:
+Never run bare `brew install spaceman`. It installs an unrelated Spaces indicator
+(`dev.jaysce.Spaceman`) at the same app path. The upstream `anomalyco/tap/spaceman`
+cask also uses that path and lacks the fork’s tab groups.
 
-```sh
-aerospace enable off   # AeroSpace
-yabai --stop-service   # yabai
-```
-
-Install via Homebrew with `brew install --cask anomalyco/tap/spaceman` (or `brew install --cask
-anomaly-spaceman`), or download the notarized zip below. Never run bare `brew install spaceman`:
-that installs a different app, Jaysce's Spaceman (`dev.jaysce.Spaceman`, a Spaces menu bar
-indicator), to the same `/Applications/Spaceman.app`. If `/Applications/Spaceman.app` exists,
-check `defaults read /Applications/Spaceman.app/Contents/Info CFBundleIdentifier` is
-`anomaly.spaceman`.
-
-Download, verify, and open:
+Confirm the user wants to disable any competing window manager before doing so.
+Never run two managers at once. For a fresh install with no existing Spaceman.app:
 
 ```sh
-cd "$(mktemp -d)"
-if [[ -e "/Applications/Spaceman.app" ]]; then
-  echo "Spaceman is already installed; upgrade through Spaceman Settings." >&2
-  exit 1
-fi
-curl -fL "https://anoma.ly/spaceman/download/macos-arm64" -o Spaceman.zip
-curl -fL "https://anoma.ly/spaceman/download/macos-arm64.sha256" -o Spaceman.zip.sha256
-shasum -a 256 -c Spaceman.zip.sha256
-ditto -x -k Spaceman.zip .
-mv Spaceman.app "/Applications/"
-open "/Applications/Spaceman.app"
+brew install --cask edequalsawesome/tap/awesome-spaceman
 ```
+
+Check the installed copy first. Use `brew list --cask --versions awesome-spaceman`
+and `codesign -dv --verbose=4 /Applications/Spaceman.app 2>&1 | grep -E '^(Identifier|TeamIdentifier)='`.
+Expect `anomaly.spaceman` and team `7CNK4YPCQX` for the Awesome release.
+If they differ, stop before replacing another distribution. Switching signing teams
+may require granting Accessibility again. Homebrew links the CLI. For a manual install,
+use `/Applications/Spaceman.app/Contents/MacOS/spaceman` in place of `spaceman`.
+
+For an existing Awesome cask, run `spaceman ctl pause`. Wait for `spaceman ctl status`
+to show `"mode":"paused"` and `"busy":false` and confirm all parked windows returned.
+If restoration fails, stop and preserve the recovery files. Run `spaceman ctl quit`
+and wait for the agent to exit. Then upgrade and compare the installed cask and app
+versions with the intended Awesome release:
+
+```sh
+brew upgrade --cask edequalsawesome/tap/awesome-spaceman
+brew list --cask --versions awesome-spaceman
+plutil -extract CFBundleShortVersionString raw /Applications/Spaceman.app/Contents/Info.plist
+```
+
+Recheck the signing team. With competing managers disabled, run
+`open /Applications/Spaceman.app` and check `spaceman ctl status`.
+Use `spaceman ctl resume` if you want automatic tiling and it is still paused.
+
+Awesome builds do not
+check Anomaly for updates. For manual installs use the [fork releases](https://github.com/edequalsawesome/spaceman/releases),
+verify the matching SHA-256 file, and replace the stopped app only after recovery.
+Open `/Applications/Spaceman.app` once other window managers are disabled.
 
 Spaceman opens a four-step setup tour: `Welcome`, `Give Spaceman window access`,
 `Your workspaces`, then `Try it`. Choose `Get started` and grant Accessibility access in
@@ -57,19 +68,20 @@ and later System Settings refuses dragged app tiles: click the Privacy & Securit
 use the list's `+` button to add Spaceman. Never tell someone to drag Spaceman into that list, and
 never float a drag guide over System Settings there.
 
-Source, issues and releases: <https://github.com/anomalyco/spaceman>.
+Source, issues and releases: <https://github.com/edequalsawesome/spaceman>.
 
 ## Verify
 
 The CLI ships inside the bundle:
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-ln -sf "/Applications/Spaceman.app/Contents/MacOS/spaceman" "$HOME/.local/bin/spaceman"
-"$HOME/.local/bin/spaceman" ctl status   # healthy: "mode":"automatic" and "busy":false
+/Applications/Spaceman.app/Contents/MacOS/spaceman ctl status   # healthy: "mode":"automatic" and "busy":false
 ```
 
 ## Controls
+
+The fork adds `spaceman ctl tab toggle`, `tab join right` (or another direction),
+`tab next`, `tab prev` and `flatten`. See [tabbed containers](../../docs/controls.md).
 
 | Keys | Action |
 | --- | --- |
@@ -91,11 +103,22 @@ CLI: `spaceman ctl switch 2`, `spaceman ctl move 7`, `spaceman ctl back-and-fort
 
 ## Configure
 
-Config lives at `~/Library/Application Support/Spaceman/config.toml`, read at startup
-(`SPACEMAN_CONFIG` overrides the path). Workspaces 1–5 prefer the main display, 6–10 the
-secondary; assignments accept `main`, `secondary`, a display UUID, or a display name. Schema
-version is `1`; rules are ordered and first-match. A rule accepts exact `bundle_id` and/or `title`
-matching, with an `action` of `float`, `tile`, `route`, or `ignore`; `route` also requires `workspace`.
+Back up any existing configuration before editing. Merge only the requested changes.
+For a managed file (such as a symlink into a dotfiles repository), change its source with permission or stop and ask the owner.
+
+Config lives at `~/Library/Application Support/Spaceman/config.toml`, loaded at startup and
+reloaded automatically when the file changes (`SPACEMAN_CONFIG` overrides the path; newly enabled
+named-workspace letters `A`–`Z` register their built-in shortcuts on the next app start).
+Workspaces 1–5 prefer the main display, 6–10 the secondary; assignments accept `main`, `secondary`,
+a display UUID, or a display name. Schema version is `1`; rules are ordered and first-match. A rule
+accepts ASCII case-insensitive `bundle_id`, exact `title`, and/or case-insensitive `title_contains`
+matching, with an `action` of `float`, `pin`, `tile`, `route`, or `ignore`; `route` also requires
+`workspace` and accepts `windows = "first"` (default) or `"all"`.
+Use `spaceman config show|get|set|reset` for settings. The optional `float_new_windows`
+key is under `[settings]` and has no Settings window control. Enable it with
+`spaceman config set float_new_windows true`. A `tile` rule overrides the default.
+A `route` rule chooses the workspace and allows a new window to float there.
+Saved placements still take priority over the default.
 
 ```sh
 spaceman config-check "$HOME/Library/Application Support/Spaceman/config.toml"
@@ -111,10 +134,9 @@ spaceman displays
 - **Windows off-screen after a crash**: reopen the same app, relaunch Spaceman, and let it restore.
   Keep `parked-windows.json` — it records where those windows return. Do not remove recovery state
   until pause or quit has restored every window.
-- **Windows keep moving on their own**: another window manager is running; quit it, then
+- **Windows keep moving on their own**: check for a competing window manager. With permission, quit it, then
   `spaceman ctl resume`.
-- **Updates**: Spaceman checks Anomaly's release service and offers `Install & restart` in Settings
-  and the menu; it restores every window first.
+- **Updates**: Follow the upgrade procedure above. Awesome builds show “Built from source”.
 
 ## Uninstall
 
@@ -125,17 +147,8 @@ spaceman ctl pause   # wait for "mode":"paused" and "busy":false
 spaceman ctl quit    # wait for spaceman-agent to exit
 ```
 
-Confirm windows returned, then remove the app and CLI (this preserves your configuration and workspace state for a later reinstall):
-
-```sh
-rm -rf "/Applications/Spaceman.app"
-rm -f "$HOME/.local/bin/spaceman"
-```
-
-(If installed via Homebrew, run `brew uninstall --cask anomalyco/tap/spaceman` instead.)
-
-Only if you also want to erase saved configuration, workspace state, and recovery files after confirming every window has returned:
-
-```sh
-rm -rf "$HOME/Library/Application Support/Spaceman"
-```
+Confirm all windows returned. For Homebrew, run
+`brew uninstall --cask edequalsawesome/tap/awesome-spaceman`. For manual installs,
+move only the verified Awesome app and any CLI link pointing to it to the Trash.
+Keep the configuration, workspace state and recovery files unless the user explicitly
+requests removal after restoration.

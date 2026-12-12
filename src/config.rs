@@ -49,6 +49,7 @@ struct AppSettings {
     menu_bar_icon: MenuBarIcon,
     pause_on_builtin_display: bool,
     per_display_workspaces: bool,
+    float_new_windows: bool,
     spacing: Spacing,
 }
 
@@ -68,6 +69,7 @@ impl Default for AppSettings {
             menu_bar_icon: MenuBarIcon::default(),
             pause_on_builtin_display: false,
             per_display_workspaces: false,
+            float_new_windows: false,
             spacing: Spacing::default(),
         }
     }
@@ -161,6 +163,8 @@ struct RawSettings {
     #[serde(default)]
     per_display_workspaces: bool,
     #[serde(default)]
+    float_new_windows: bool,
+    #[serde(default)]
     single_window_max_width: i64,
     #[serde(default)]
     single_window_max_height: i64,
@@ -186,6 +190,7 @@ impl Default for RawSettings {
             menu_bar_icon: MenuBarIcon::default(),
             pause_on_builtin_display: false,
             per_display_workspaces: false,
+            float_new_windows: false,
             single_window_max_width: 0,
             single_window_max_height: 0,
             workspace_order: Vec::new(),
@@ -280,6 +285,13 @@ struct RawWorkspace {
     workspace: WorkspaceId,
     monitor: Option<String>,
     launch: Option<String>,
+}
+
+/// Whether two macOS bundle identifiers match (ASCII case-insensitively, as
+/// Launch Services compares them).
+#[must_use]
+pub fn same_bundle_id(left: &str, right: &str) -> bool {
+    left.eq_ignore_ascii_case(right)
 }
 
 /// Checks that `bundle_id` is a safe reverse-DNS macOS bundle identifier.
@@ -407,6 +419,7 @@ impl Config {
                 menu_bar_icon: raw.settings.menu_bar_icon,
                 pause_on_builtin_display: raw.settings.pause_on_builtin_display,
                 per_display_workspaces: raw.settings.per_display_workspaces,
+                float_new_windows: raw.settings.float_new_windows,
                 spacing: raw.settings.spacing()?,
             },
             labs: raw.labs.into(),
@@ -501,6 +514,14 @@ impl Config {
         self.settings.per_display_workspaces
     }
 
+    /// Whether unrecognized newly opened windows start floating instead of tiling
+    /// (`settings.float_new_windows`, default: `false`). Explicit `[[rules]]` and
+    /// remembered relaunch/restart placements still take precedence.
+    #[must_use]
+    pub const fn float_new_windows(&self) -> bool {
+        self.settings.float_new_windows
+    }
+
     /// How many fingers the workspace swipe takes: `settings.trackpad_swipe_fingers`
     /// (default: three; legacy `[labs] four_finger_swipe = true` still resolves to four
     /// when `trackpad_swipe_fingers` is unset). Swipes with the other count are left to macOS.
@@ -547,16 +568,6 @@ impl Config {
         })
     }
 
-    /// How `window` is handled: the first matching user rule, else the built-in default
-    /// ([`crate::defaults`]), else managed.
-    #[must_use]
-    pub fn disposition(&self, bundle_id: &str, window: &ObservedWindow) -> WindowDisposition {
-        self.matching_rule(bundle_id, window).map_or_else(
-            || crate::defaults::disposition(bundle_id),
-            |rule| rule.action,
-        )
-    }
-
     /// What the rules and built-in defaults say about `window`: the first matching user rule
     /// over the built-in default. Callers add the window's traits with
     /// [`DispositionPatch::over`].
@@ -585,21 +596,6 @@ impl Config {
         self.matching_rule(bundle_id, window).is_some_and(|rule| {
             matches!(rule.action, WindowDisposition::Route(_)) && rule.matcher.matches_titles()
         })
-    }
-
-    #[must_use]
-    pub fn has_bundle_route(&self, bundle_id: &str) -> bool {
-        self.rules
-            .iter()
-            .find(|rule| {
-                !rule.matcher.matches_titles()
-                    && rule
-                        .matcher
-                        .bundle_id
-                        .as_deref()
-                        .is_some_and(|value| value == bundle_id)
-            })
-            .is_some_and(|rule| matches!(rule.action, WindowDisposition::Route(_)))
     }
 
     pub fn configure_workspaces(&self, workspaces: &mut Workspaces) {
@@ -718,7 +714,7 @@ impl WindowMatcher {
     ) -> bool {
         self.bundle_id
             .as_deref()
-            .is_none_or(|value| value == bundle_id)
+            .is_none_or(|value| same_bundle_id(value, bundle_id))
             && self
                 .title
                 .as_deref()
