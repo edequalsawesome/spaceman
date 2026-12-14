@@ -649,10 +649,18 @@ fn join_and_flatten_preserve_focus_and_stay_on_the_focused_workspace() {
     assert_eq!(rt.workspaces.state(), grouped);
 
     rt.toggle_fullscreen_layout(outputs(), &cancelled).unwrap();
-    assert!(rt.flatten_layout(outputs(), &cancelled).is_err());
+    assert!(
+        rt.reset_layout(crate::config::LayoutMode::Columns, outputs(), &cancelled)
+            .is_err()
+    );
+    assert!(
+        rt.reset_layout(crate::config::LayoutMode::Dwindle, outputs(), &cancelled)
+            .is_err()
+    );
     assert!(rt.join_tab(Direction::Left, outputs(), &cancelled).is_err());
     rt.toggle_fullscreen_layout(outputs(), &cancelled).unwrap();
-    rt.flatten_layout(outputs(), &cancelled).unwrap();
+    rt.reset_layout(crate::config::LayoutMode::Columns, outputs(), &cancelled)
+        .unwrap();
     assert!(rt.workspaces.engine(local).tab_windows(&editor).is_empty());
     assert_ne!(rt.backend.frames[&editor], rt.backend.frames[&browser]);
     assert_eq!(rt.backend.focused.as_ref(), Some(&editor));
@@ -661,6 +669,107 @@ fn join_and_flatten_preserve_focus_and_stay_on_the_focused_workspace() {
         Some(&rt.workspaces.state())
     );
     assert_eq!(rt.workspaces.workspace_of(&other), Some(remote));
+
+    rt.toggle_tabbed(outputs(), &cancelled).unwrap();
+    assert!(!rt.workspaces.engine(local).tab_windows(&editor).is_empty());
+    rt.reset_layout(crate::config::LayoutMode::Dwindle, outputs(), &cancelled)
+        .unwrap();
+    assert!(rt.workspaces.engine(local).tab_windows(&editor).is_empty());
+    assert_ne!(rt.backend.frames[&editor], rt.backend.frames[&browser]);
+}
+
+#[test]
+fn dwindle_large_workspace_survives_saved_state_reload() {
+    let mut rt = runtime(FakeBackend::default());
+    for id in 1..=40 {
+        bind(&mut rt, WorkspaceId::ONE, &window(id));
+    }
+    let engine = rt.workspaces.engine_mut(WorkspaceId::ONE);
+    let order = engine.layout().slots();
+    assert!(engine.dwindle_layout(frame(0)));
+    assert_eq!(engine.layout().slots(), order);
+    let saved = rt.workspaces.state();
+    let json = serde_json::to_vec(&saved).unwrap();
+    let loaded: crate::workspace::WorkspaceState = serde_json::from_slice(&json).unwrap();
+    loaded.validate().unwrap();
+    assert_eq!(loaded, saved);
+}
+
+#[test]
+fn dwindle_preserves_a_single_tiles_manual_split_direction() {
+    let a = window(10);
+    let mut rt = runtime(FakeBackend {
+        focused: Some(a.clone()),
+        ..Default::default()
+    });
+    bind(&mut rt, WorkspaceId::ONE, &a);
+    rt.workspaces.engine_mut(WorkspaceId::ONE).toggle_axis();
+    let before = rt.workspaces.state();
+    let status = rt
+        .reset_layout(
+            crate::config::LayoutMode::Dwindle,
+            outputs(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert!(status.tab_announcement.is_none());
+    assert_eq!(rt.workspaces.state(), before);
+}
+
+#[test]
+fn dwindle_rebuilds_columns_once_on_the_focused_workspace() {
+    let [a, b, c] = [window(10), window(20), window(30)];
+    let mut rt = runtime(FakeBackend {
+        focused: Some(b.clone()),
+        ..Default::default()
+    });
+    for (x, w) in [(0, &a), (333, &b), (666, &c)] {
+        bind(&mut rt, WorkspaceId::ONE, w);
+        rt.backend.frames.insert(
+            w.clone(),
+            crate::Rect {
+                x,
+                y: 0,
+                width: 333,
+                height: 800,
+            },
+        );
+    }
+    for id in [40, 50, 60] {
+        bind(&mut rt, WorkspaceId::SIX, &window(id));
+    }
+    let remote = rt.workspaces.engine(WorkspaceId::SIX).layout().clone();
+    let run = |rt: &mut WorkspaceRuntime<FakeBackend>| {
+        let Some(WorkerResult::Status { result, .. }) = rt.execute(
+            WorkerCommand::Action(WorkerAction::Dwindle, outputs()),
+            &AtomicBool::new(false),
+        ) else {
+            panic!("missing status")
+        };
+        result.unwrap()
+    };
+    let status = run(&mut rt);
+    assert_eq!(status.failed, 0);
+    assert_eq!(
+        status.tab_announcement.as_deref(),
+        Some("Workspace rebuilt as Dwindle")
+    );
+    let frames = &rt.backend.frames;
+    assert!(frames[&a].x < frames[&b].x);
+    assert_eq!(frames[&b].x, frames[&c].x);
+    assert!(frames[&b].y < frames[&c].y);
+    assert!(frames[&a].height > frames[&b].height);
+    assert_eq!(rt.backend.focused.as_ref(), Some(&b));
+    for w in [&a, &b, &c] {
+        assert_eq!(rt.workspaces.workspace_of(w), Some(WorkspaceId::ONE));
+    }
+    assert_eq!(rt.workspaces.engine(WorkspaceId::SIX).layout(), &remote);
+    let saved = rt.workspaces.state();
+    assert_eq!(rt.backend.workspace_state.as_ref(), Some(&saved));
+    let calls = rt.backend.calls.len();
+    assert!(run(&mut rt).tab_announcement.is_none());
+    assert_eq!(rt.backend.calls.len(), calls);
+    assert_eq!(rt.workspaces.state(), saved);
 }
 
 #[test]
@@ -694,13 +803,25 @@ fn failed_layout_edits_restore_the_tree_before_any_native_write() {
     rt.backend.fail_persist_workspace = true;
     assert!(rt.toggle_tabbed(outputs(), &cancelled).is_err());
     assert_eq!(rt.workspaces.state(), grouped);
+    assert!(
+        rt.reset_layout(crate::config::LayoutMode::Dwindle, outputs(), &cancelled)
+            .is_err()
+    );
+    assert_eq!(rt.workspaces.state(), grouped);
     assert_eq!(rt.backend.calls.len(), calls);
-    assert!(rt.flatten_layout(outputs(), &cancelled).is_err());
+    assert!(
+        rt.reset_layout(crate::config::LayoutMode::Columns, outputs(), &cancelled)
+            .is_err()
+    );
     assert_eq!(rt.workspaces.state(), grouped);
     assert_eq!(rt.backend.calls.len(), calls);
     rt.backend.fail_persist_workspace = false;
     let status = rt
-        .flatten_layout(outputs(), &AtomicBool::new(true))
+        .reset_layout(
+            crate::config::LayoutMode::Columns,
+            outputs(),
+            &AtomicBool::new(true),
+        )
         .unwrap();
     assert!(status.tab_announcement.is_none());
     rt.backend.managed_outcome = Some(macos::ApplyOutcome::Deferred);

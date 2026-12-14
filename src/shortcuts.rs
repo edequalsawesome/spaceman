@@ -264,6 +264,7 @@ pub const BUILT_IN_ACTION_DEFAULTS: &[(&str, bool, Key)] = &[
     ("resize shrink", false, Key::Character('-')),
     ("resize grow", false, Key::Character('=')),
     ("float", true, Key::Code(0x31)),
+    ("dwindle", true, Key::Character('d')),
     ("fullscreen", true, Key::Character('f')),
 ];
 
@@ -362,6 +363,7 @@ pub enum Command {
     Fullscreen,
     JoinTab(Direction),
     Flatten,
+    Dwindle,
     ToggleTabbed,
     NextTab,
     PreviousTab,
@@ -375,7 +377,7 @@ pub enum Command {
     Retile,
 }
 
-pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|tab toggle|tab join DIR|flatten|tab next|tab prev|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
+pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|move-direction DIR|layout|fullscreen|tab toggle|tab join DIR|flatten|dwindle|tab next|tab prev|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
 
 /// `[shortcuts]` as written.
 #[derive(Deserialize)]
@@ -601,6 +603,7 @@ pub fn parse_command(source: &str) -> Result<Option<Command>, String> {
         ["fullscreen"] => Command::Fullscreen,
         ["tab", "join", direction] => Command::JoinTab(direction.parse()?),
         ["flatten"] => Command::Flatten,
+        ["dwindle"] => Command::Dwindle,
         ["tab", "toggle"] => Command::ToggleTabbed,
         ["tab", "next"] => Command::NextTab,
         ["tab", "prev"] => Command::PreviousTab,
@@ -680,6 +683,7 @@ impl Command {
             Self::Fullscreen => "toggle fullscreen layout".into(),
             Self::JoinTab(direction) => format!("join tab {direction}"),
             Self::Flatten => "flatten workspace".into(),
+            Self::Dwindle => "rebuild as Dwindle".into(),
             Self::ToggleTabbed => "toggle tabbed container".into(),
             Self::NextTab => "focus next tab".into(),
             Self::PreviousTab => "focus previous tab".into(),
@@ -808,6 +812,7 @@ mod tests {
             ("pin", Some(Command::Pin)),
             ("tab join right", Some(Command::JoinTab(Direction::Right))),
             ("flatten", Some(Command::Flatten)),
+            ("dwindle", Some(Command::Dwindle)),
             ("tab toggle", Some(Command::ToggleTabbed)),
             ("tab next", Some(Command::NextTab)),
             ("tab prev", Some(Command::PreviousTab)),
@@ -993,6 +998,7 @@ mod tests {
             "alt+shift+0",
             "alt+h",
             "alt+shift+l",
+            "alt+shift+d",
             "alt+shift+f",
             "alt+shift+space",
             "alt+tab",

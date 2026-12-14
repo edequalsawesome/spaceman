@@ -383,7 +383,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::Focus(direction) => self.focus_relative(direction, outputs, cancelled),
             WorkerAction::Reorder(direction) => self.reorder_focused(direction, outputs, cancelled),
             WorkerAction::JoinTab(direction) => self.join_tab(direction, outputs, cancelled),
-            WorkerAction::Flatten => self.flatten_layout(outputs, cancelled),
+            WorkerAction::Flatten => {
+                self.reset_layout(crate::config::LayoutMode::Columns, outputs, cancelled)
+            }
+            WorkerAction::Dwindle => {
+                self.reset_layout(crate::config::LayoutMode::Dwindle, outputs, cancelled)
+            }
             WorkerAction::ToggleTabbed => self.toggle_tabbed(outputs, cancelled),
             WorkerAction::NextTab => self.cycle_tab(outputs, cancelled, false),
             WorkerAction::PreviousTab => self.cycle_tab(outputs, cancelled, true),

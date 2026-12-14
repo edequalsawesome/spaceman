@@ -110,6 +110,7 @@ Accessibility permission and global shortcuts are available, automatic tiling st
 | `⌥⇧H` `⌥⇧J` `⌥⇧K` `⌥⇧L` | Move or nest the focused tile in that direction |
 | `` ⌥` `` / `` ⌥⇧` `` | Focus the next or previous window on the workspace (tiles, then floats) |
 | `⌥/` · `⌥-` `⌥=` | Flip the root split axis · shrink or grow the focused tile by 50 pt |
+| `⌥⇧D` | Rebuild the focused workspace as Dwindle (`spaceman ctl dwindle`), dissolving tab groups. If workspace D is enabled, this chord moves the window there instead. |
 | `⌥⇧F` · `⌥⇧Space` | Toggle workspace Fullscreen Layout · float or retile the focused window |
 | 3-finger swipe left/right | Step to the next or previous occupied workspace on the display under the pointer |
 

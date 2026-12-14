@@ -133,6 +133,7 @@ pub const LAYOUT_ACTIONS: &[Action] = &[
     action("join-tab-up", "Join tab up", "tab join up"),
     action("join-tab-down", "Join tab down", "tab join down"),
     action("flatten", "Flatten workspace", "flatten"),
+    action("dwindle", "Rebuild as Dwindle", "dwindle"),
     action("next-tab", "Focus next tab", "tab next"),
     action("previous-tab", "Focus previous tab", "tab prev"),
 ];
@@ -327,6 +328,10 @@ mod tests {
     #[test]
     fn occupant_names_built_ins_bindings_and_workspace_chords() {
         let defaults = Shortcuts::default();
+        assert_eq!(
+            occupant(&defaults, &[], chord("alt+shift+d")),
+            Some(Occupant::Action(find("dwindle").unwrap()))
+        );
         assert_eq!(
             occupant(&defaults, &[], chord("alt+l")),
             Some(Occupant::Action(find("focus-right").unwrap()))

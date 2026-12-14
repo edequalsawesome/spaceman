@@ -153,6 +153,7 @@ pub(super) const fn is_focused_command(input: &QueuedInput) -> bool {
                 | WorkerAction::Reorder(_)
                 | WorkerAction::JoinTab(_)
                 | WorkerAction::Flatten
+                | WorkerAction::Dwindle
                 | WorkerAction::ToggleTabbed
                 | WorkerAction::NextTab
                 | WorkerAction::PreviousTab
@@ -778,6 +779,7 @@ mod tests {
             WorkerAction::PreviousTab,
             WorkerAction::JoinTab(Direction::Left),
             WorkerAction::Flatten,
+            WorkerAction::Dwindle,
             WorkerAction::ToggleTabbed,
             WorkerAction::Focus(Direction::Right),
         ] {
