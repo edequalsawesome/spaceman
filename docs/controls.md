@@ -71,7 +71,9 @@ exits Fullscreen Layout and flips the root split axis; dragging a tile onto anot
 it there, while same-display drag/reorder, resize, and balance require leaving Fullscreen Layout
 first.
 
-**Tabbed containers.** Choose a split with at least two windows and no nested splits. For example,
+**Tabbed containers.** Choose a split with at least two windows. Each tile must hold one window.
+If a stack shrinks to one window, it counts as one tile. Grouping it clears the old stack’s
+insertion direction. Toggling back restores the visible split and its proportions. For example,
 with an editor on the left and a browser above a terminal on the right, focus the browser and
 run `spaceman ctl tab toggle`.
 The browser and terminal then share the right tile while the editor stays put. The icon strip highlights the active window for three seconds after a focus or tab change.

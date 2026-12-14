@@ -2,8 +2,9 @@
 
 I forked Spaceman because I missed the way I could stack windows in AeroSpace and move left or
 right through the stack. Here I can group windows into tabs, join a window to the tile beside
-it, and flatten the workspace when I want all my tiles back in one row or column. The rest of
-Spaceman comes from [Anomaly’s upstream project](https://github.com/anomalyco/spaceman).
+it, and flatten the workspace when I want all my tiles back in one row or column.
+When a stack shrinks to one window, I can group it with the tile beside it using `tab toggle`.
+The rest of Spaceman comes from [Anomaly’s upstream project](https://github.com/anomalyco/spaceman).
 
 Download [Awesome Spaceman for Apple silicon](https://github.com/edequalsawesome/spaceman/releases/latest)
 or [build it from source](#build-from-source), then pick shortcuts for the [tab commands](docs/controls.md). The fork also ships via
