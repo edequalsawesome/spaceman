@@ -52,10 +52,7 @@ impl LayoutTree {
         }
         children
             .iter()
-            .map(|child| match child.node {
-                Node::Leaf(id) => Some(id),
-                Node::Split { .. } => None,
-            })
+            .map(|child| single_tile(&child.node))
             .collect::<Option<_>>()
             .unwrap_or_default()
     }
@@ -85,14 +82,26 @@ fn join_at(node: &mut Node, target: SlotId, source: SlotId, parent_axis: Axis) -
     }
 }
 
+// Dwindle keeps a manual split's direction after its other tiles leave.
+// Such a split still occupies exactly one tile in its parent.
+fn single_tile(node: &Node) -> Option<SlotId> {
+    match node {
+        Node::Leaf(id) => Some(*id),
+        Node::Split { children, .. } if children.len() == 1 => single_tile(&children[0].node),
+        Node::Split { .. } => None,
+    }
+}
+
 fn parent_of_leaf(node: &Node, slot: SlotId) -> Option<&Node> {
     let Node::Split { children, .. } = node else {
         return None;
     };
-    children.iter().find_map(|child| match &child.node {
-        Node::Leaf(id) => (*id == slot).then_some(node),
-        child => parent_of_leaf(child, slot),
-    })
+    children
+        .iter()
+        .find_map(|child| match single_tile(&child.node) {
+            Some(id) => (id == slot).then_some(node),
+            None => parent_of_leaf(&child.node, slot),
+        })
 }
 
 fn toggle_parent(node: &mut Node, slot: SlotId) -> bool {
@@ -104,14 +113,21 @@ fn toggle_parent(node: &mut Node, slot: SlotId) -> bool {
     };
     if children
         .iter()
-        .any(|child| matches!(child.node, Node::Leaf(id) if id == slot))
+        .any(|child| single_tile(&child.node) == Some(slot))
     {
         if children.len() < 2
-            || !children
+            || children
                 .iter()
-                .all(|child| matches!(child.node, Node::Leaf(_)))
+                .any(|child| single_tile(&child.node).is_none())
         {
             return false;
+        }
+        // Only consume the old insertion directions after validating the
+        // entire group. Persisted tabs require direct leaves.
+        for child in children {
+            if let Some(id) = single_tile(&child.node) {
+                child.node = Node::Leaf(id);
+            }
         }
         *tabbed = !*tabbed;
         return true;

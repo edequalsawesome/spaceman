@@ -119,3 +119,26 @@ fn columns_still_joins_the_outer_split_after_switching_back_from_dwindle() {
     );
     assert_eq!(tree.root_axis(), Axis::Horizontal);
 }
+
+#[test]
+fn tab_toggle_sees_both_tiles_after_a_manual_stack_shrinks() {
+    for focus in [SlotId(1), SlotId(2)] {
+        let mut tree = stack_after_close();
+        let split = tree.placements(OUTPUT);
+        let pair = [SlotId(1), SlotId(2)];
+        assert_eq!(tree.sibling_windows(focus, false), pair);
+        assert!(tree.toggle_tabbed(focus));
+        tree.validate(&[bound_slot(1), bound_slot(2)]).unwrap();
+        assert_eq!(tree.tab_members(focus), pair);
+        assert!(
+            tree.placements(OUTPUT)
+                .iter()
+                .all(|(_, frame)| *frame == OUTPUT)
+        );
+        let mut restored: LayoutTree =
+            serde_json::from_value(serde_json::to_value(tree).unwrap()).unwrap();
+        assert!(restored.toggle_tabbed(focus));
+        assert_eq!(restored.placements(OUTPUT), split);
+        assert!(restored.toggle_tabbed(focus));
+    }
+}
