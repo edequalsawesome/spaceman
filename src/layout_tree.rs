@@ -72,6 +72,27 @@ impl LayoutTree {
         }
     }
 
+    pub(crate) fn dwindle(&self, canvas: Rect) -> Self {
+        // Each split costs four JSON levels. Leave room under serde_json's
+        // 128-level limit for the workspace and per-display state wrappers.
+        const MAX_SPLITS: usize = 24;
+        let mut tree = Self::default();
+        let mut anchor = None;
+        for (index, slot) in self.slots().into_iter().enumerate() {
+            if index > MAX_SPLITS
+                && let Some(previous) = anchor
+            {
+                // Keep the remaining tiles in order in the deepest split.
+                let inserted = insert_sibling(&mut tree.root, previous, slot);
+                debug_assert!(inserted);
+            } else {
+                tree.insert_dwindle(slot, anchor, canvas, None);
+            }
+            anchor = Some(slot);
+        }
+        tree
+    }
+
     pub(crate) fn weighted_flat(
         axis: Axis,
         slots: impl IntoIterator<Item = (SlotId, u32)>,

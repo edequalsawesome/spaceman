@@ -425,27 +425,41 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         Ok(status)
     }
 
-    pub(super) fn flatten_layout(
+    pub(super) fn reset_layout(
         &mut self,
+        mode: crate::config::LayoutMode,
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
     ) -> Result<CycleStatus, WorkerError> {
         let visible = self.visible_workspaces(&outputs);
         let (shown, _) = self.focused_visible_workspace(&visible, &outputs)?;
         let workspace = shown.workspace;
-        self.workspaces
-            .deck(workspace)
-            .require_split("flattening")?;
+        use crate::config::LayoutMode;
+        self.workspaces.deck(workspace).require_split(match mode {
+            LayoutMode::Columns => "flattening",
+            LayoutMode::Dwindle => "rebuilding as Dwindle",
+        })?;
+        let canvas = self.layout_settings(shown.output).canvas();
         let engine = self.workspaces.engine_mut(workspace);
         let previous = engine.clone();
-        if !engine.flatten_layout() {
+        let changed = match mode {
+            LayoutMode::Columns => engine.flatten_layout(),
+            LayoutMode::Dwindle => engine.dwindle_layout(canvas),
+        };
+        if !changed {
             self.persist_workspace_state_if_changed()?;
             return Ok(self.status(0, &outputs));
         }
         let (mut status, applied) =
             self.persist_layout_edit(workspace, previous, &outputs, cancelled)?;
         if applied {
-            status.tab_announcement = Some("Workspace flattened".into());
+            status.tab_announcement = Some(
+                match mode {
+                    LayoutMode::Columns => "Workspace flattened",
+                    LayoutMode::Dwindle => "Workspace rebuilt as Dwindle",
+                }
+                .into(),
+            );
         }
         Ok(status)
     }

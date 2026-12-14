@@ -18,6 +18,7 @@ reports `Hotkeys unavailable`.
 | `Option+Shift+H/J/K/L` | Move or nest the focused tile in that direction |
 | `Option+/` | Toggle the active workspace layout's root horizontal/vertical axis |
 | `Option+-` / `Option+=` | Shrink or grow the focused tile by 50 points at its immediate split |
+| `Option+Shift+D` | Rebuild the focused workspace as Dwindle. If workspace D is enabled, move the window there instead. |
 | `Option+Shift+F` | Toggle workspace-wide Fullscreen Layout without macOS native fullscreen |
 | `Option+Shift+Space` | Float the focused window above the tiles, or tile it again |
 | 3- or 4-finger swipe left/right | Step to the next or previous occupied workspace on the display under the pointer |
@@ -84,6 +85,14 @@ are available in Settings › Shortcuts and start without a key binding.
 To group windows across different splits, focus the window you want to move and run
 `spaceman ctl tab join right` (or `left`, `up`, or `down`). It joins the neighboring tile on the same
 workspace. If that tile already contains tabs, the focused window joins the group.
+
+Press `Option+Shift+D` or run `spaceman ctl dwindle` to rebuild the focused workspace in tile
+order. With fewer than two tiles, nothing changes. Each successive window splits the previous
+tile along its longer side. After 24 nested splits, remaining windows share the last split
+so the saved layout can reload. This resets sizes
+and dissolves tab groups, leaving floating windows and the New windows setting alone. Exit
+Fullscreen Layout first. If workspace D is enabled, its move shortcut takes precedence.
+You can rebind **Rebuild as Dwindle** in Settings › Shortcuts.
 
 To reset a nested layout, run `spaceman ctl flatten`. It puts all tiles in one equal-weight split
 along the root axis, preserving their order and dissolving tab groups. Window minimum sizes can
@@ -247,6 +256,7 @@ links `~/.local/bin/spaceman`, and direct ZIP installs bundle
 | `spaceman ctl move WORKSPACE\|next\|prev [--follow]` | Move the focused window to a workspace or step along its display |
 | `spaceman ctl tab toggle\|next\|prev` | Toggle a tabbed container or step within it |
 | `spaceman ctl tab join left\|right\|up\|down` | Group the focused window and its neighboring tile into tabs |
+| `spaceman ctl dwindle` | Rebuild existing tiles in Dwindle order |
 | `spaceman ctl flatten` | Dissolve nested splits and tab groups in the focused workspace |
 | `spaceman ctl move-tab WORKSPACE [--follow]` | Send the focused window's active tab to `WORKSPACE` ([Send Tab to Workspace](#send-tab-to-workspace)) |
 | `spaceman ctl move-app BUNDLE_ID WORKSPACE` | Move every managed window of `BUNDLE_ID` to `WORKSPACE` |

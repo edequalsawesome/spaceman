@@ -196,6 +196,8 @@ workspace and applies immediately to future windows without rearranging existing
   drops, or perpendicular moves) keep their axis across closes and restarts.
 - `"columns"`: each new window joins the focused tile's split as an equal sibling.
 
+To rebuild existing tiles once, use `Option+Shift+D` (`spaceman ctl dwindle`). This resets split sizes and dissolves tab groups. If workspace D is enabled, the shortcut moves the focused window to D. Use the command or rebind **Rebuild as Dwindle** in Settings › Shortcuts.
+
 `settings.float_new_windows` (default `false`, TOML/CLI: `spaceman config set float_new_windows true`) opens unrecognized new windows floating at their native size without resizing existing tiles. An explicit `tile` rule or saved tiled placement overrides the default. A `route` rule selects the workspace and allows a new window to float there. Already-tiled windows, native-tab switches, and windows returning from native fullscreen stay tiled; press `Option+Shift+Space` to tile any floating window into the chosen `layout` (`dwindle` or `columns`).
 
 ## Gaps, Screen Edges, and Single-Window Width
@@ -252,7 +254,7 @@ option_click_keep_visible = true      # default: true; Option-click won't hide t
   `move WORKSPACE [--follow]`, `move next|prev [--follow]`, `move-tab WORKSPACE [--follow]`,
   `back-and-forth`, `move-workspace [next|prev|DISPLAY]`, `focus left|down|up|right|next|prev`,
   `move-direction left|down|up|right`, `layout`, `fullscreen`, `float`, `pin`, `resize shrink|grow`,
-  `resize width|height POINTS`, `balance`, `retile`, `flatten`, `tab toggle|next|prev`,
+  `resize width|height POINTS`, `balance`, `retile`, `flatten`, `dwindle`, `tab toggle|next|prev`,
   and `tab join left|right|up|down` (see [Controls › CLI](controls.md#cli)).
   Bindings claim chords ahead of built-ins; with `defaults = false`, at least one command must be
   bound. Duplicate chords or unknown keys/commands are config errors; bindings for disabled

@@ -290,6 +290,7 @@ pub(crate) fn ctl_help(executable: &str) -> String {
         "  tab toggle                 Toggle the focused split between tiles and tabs",
         "  tab join DIR               Group the focused window with a neighboring tile",
         "  flatten                    Restore one even split across the focused workspace",
+        "  dwindle                    Rebuild the focused workspace as Dwindle",
         "  tab next|prev              Focus the next or previous window in the tab group",
         "  fullscreen                 Toggle Fullscreen Layout on the active workspace",
         "  float                      Float the focused window above the tiles, or tile it again",

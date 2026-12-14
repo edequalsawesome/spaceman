@@ -21,12 +21,24 @@ impl Engine {
 
     pub(crate) fn flatten_layout(&mut self) -> bool {
         let flat = LayoutTree::flat(self.layout.root_axis(), self.layout.slots());
-        if flat == self.layout {
+        self.reset_layout(flat)
+    }
+
+    pub(crate) fn dwindle_layout(&mut self, canvas: crate::Rect) -> bool {
+        // Preserve a manual split direction until there are tiles to rearrange.
+        if self.model.workspace.slots.len() < 2 {
+            return false;
+        }
+        self.reset_layout(self.layout.dwindle(canvas))
+    }
+
+    fn reset_layout(&mut self, tree: LayoutTree) -> bool {
+        if tree == self.layout {
             let Some(fit) = self.fit.as_mut().filter(|fit| fit.tree.is_some()) else {
                 return false;
             };
             // A resize in an automatic grouping changes only the displayed fit.
-            let reset = flat.fitted(fit.output, &fit.minimums);
+            let reset = tree.fitted(fit.output, &fit.minimums);
             if reset == fit.tree {
                 return false;
             }
@@ -34,7 +46,7 @@ impl Engine {
             self.invalidate();
             return true;
         }
-        self.commit_layout_tree(flat);
+        self.commit_layout_tree(tree);
         true
     }
 

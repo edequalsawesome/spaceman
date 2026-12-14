@@ -218,6 +218,12 @@ fn push_defaults(plan: &mut PlanBuilder<'_>, enabled: &[WorkspaceId], base: u32)
     }
     for (key, modifiers, action, description) in [
         (
+            LogicalKey::Character('d'),
+            base | SHIFT_KEY,
+            WorkerAction::Dwindle,
+            "rebuild as Dwindle",
+        ),
+        (
             LogicalKey::Character('f'),
             base | SHIFT_KEY,
             WorkerAction::ToggleFullscreenLayout,
@@ -335,6 +341,7 @@ fn worker_action(command: &Command) -> WorkerAction {
         Command::Layout => WorkerAction::ToggleLayout,
         Command::JoinTab(direction) => WorkerAction::JoinTab(*direction),
         Command::Flatten => WorkerAction::Flatten,
+        Command::Dwindle => WorkerAction::Dwindle,
         Command::ToggleTabbed => WorkerAction::ToggleTabbed,
         Command::NextTab => WorkerAction::NextTab,
         Command::PreviousTab => WorkerAction::PreviousTab,
@@ -701,6 +708,7 @@ mod tests {
                 (61, 'j', false, false),
                 (62, 'k', false, false),
                 (63, 'l', false, false),
+                (69, 'd', false, false),
                 (64, 'f', false, false),
                 (65, '/', false, false),
                 (66, '-', false, false),
@@ -814,11 +822,15 @@ mod tests {
     }
 
     #[test]
-    fn full_plan_contains_all_thirty_seven_registrations() {
+    fn full_plan_contains_all_thirty_eight_registrations() {
         let enabled = WorkspaceId::numbered().collect::<Vec<_>>();
         let plan = HotkeyPlan::from_layout(&enabled, &Shortcuts::default(), &layout()).unwrap();
-        assert_eq!(plan.registrations.len(), 37);
-        assert!(plan.registrations.capacity() >= 37);
+        assert_eq!(plan.registrations.len(), 38);
+        assert!(plan.registrations.capacity() >= 38);
+        assert_eq!(
+            chords(&plan, "rebuild as Dwindle"),
+            vec![(69, OPTION_KEY | SHIFT_KEY)]
+        );
         let move_ws = plan
             .registrations
             .iter()
@@ -862,6 +874,8 @@ mod tests {
     fn named_workspace_claims_its_letter_shortcuts() {
         let mut enabled = WorkspaceId::numbered().collect::<Vec<_>>();
         enabled.push(WorkspaceId::named('H').unwrap());
+        let d = WorkspaceId::named('D').unwrap();
+        enabled.push(d);
         let plan = HotkeyPlan::from_layout(&enabled, &Shortcuts::default(), &layout()).unwrap();
         let h = WorkspaceId::named('H').unwrap();
         assert_eq!(
@@ -872,6 +886,12 @@ mod tests {
             action(&plan, "move window to workspace H"),
             Some(&WorkerAction::MoveFocused(h))
         );
+        assert_eq!(
+            action(&plan, "move window to workspace D"),
+            Some(&WorkerAction::MoveFocused(d))
+        );
+        assert_eq!(action(&plan, "rebuild as Dwindle"), None);
+        assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
         assert_eq!(action(&plan, "focus left"), None);
         assert_eq!(action(&plan, "move window left"), None);
     }
@@ -884,6 +904,7 @@ mod tests {
                 (61, 'j', false, false),
                 (62, 'k', false, false),
                 (63, 'l', false, false),
+                (69, 'd', false, false),
                 (64, 'f', false, false),
                 (65, '/', true, false),
                 (66, '-', false, false),
@@ -909,6 +930,7 @@ mod tests {
                 (60, 'j', false, false),
                 (62, 'k', false, false),
                 (63, 'l', false, false),
+                (69, 'd', false, false),
                 (64, 'f', false, false),
                 (65, '/', false, false),
                 (66, '-', false, false),
@@ -946,6 +968,7 @@ mod tests {
                 (38, 'j', false, false),
                 (40, 'k', false, false),
                 (37, 'l', false, false),
+                (2, 'd', false, false),
                 (3, 'f', false, false),
                 (0x1a, '/', true, false),
                 (0x1b, '-', false, false),
@@ -1000,6 +1023,7 @@ mod tests {
                 (38, 'j', false, false),
                 (40, 'k', false, false),
                 (37, 'l', false, false),
+                (2, 'd', false, false),
                 (3, 'f', false, false),
                 (0x2c, '/', true, false),
                 (0x1b, '-', false, false),
@@ -1308,6 +1332,7 @@ mod tests {
                 (38, 'j', false, false),
                 (40, 'k', false, false),
                 (37, 'l', false, false),
+                (2, 'd', false, false),
                 (3, 'f', false, false),
                 (26, '7', false, false),
                 (26, '/', true, false),
@@ -1465,7 +1490,7 @@ mod tests {
         let enabled = WorkspaceId::numbered().collect::<Vec<_>>();
         let plan = HotkeyPlan::from_layout(&enabled, &Shortcuts::default(), &us).unwrap();
         assert_eq!(chords(&plan, "focus right"), vec![(63, OPTION_KEY)]);
-        assert_eq!(plan.registrations.len(), 37);
+        assert_eq!(plan.registrations.len(), 38);
         assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
     }
 
